@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-linux:
+    name: RoHeadless Core (Ubuntu)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build build-essential libzstd-dev \
+            libcurl4-openssl-dev libssl-dev nlohmann-json3-dev
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DRBX_VIEWER=OFF
+
+      - name: Build
+        run: cmake --build build -j
+
+      - name: Run CTest
+        run: ctest --test-dir build --output-on-failure
+
+  ui-build:
+    name: RoFarm UI (Preact + TypeScript)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: gui/ui/package-lock.json
+
+      - name: Install & build UI
+        working-directory: gui/ui
+        run: |
+          npm ci
+          npm run build

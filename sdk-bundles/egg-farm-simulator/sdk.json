@@ -1,0 +1,24 @@
+{
+  "sdk": 1,
+  "name": "egg-farm-simulator",
+  "places": [1828509885],
+  "start": "loaded",
+  "physics": false,
+  "scripts": false,
+  "retain": [
+    { "keep": ["Workspace", "Farms"] },
+    { "keep": ["ReplicatedStorage", "Modules"] },
+    { "keep": ["ReplicatedStorage", "Settings"] },
+    { "keep": ["ReplicatedStorage", "Events"] },
+    { "keep": ["StarterGui", "Turing"] }
+  ],
+  "settings": [
+    { "key": "auto_hit", "default": true },
+    { "key": "auto_upgrade", "default": true },
+    { "key": "max_heroes", "default": 54 },
+    { "key": "buy_interval", "default": 0.35 },
+    { "key": "hit_key", "default": "219629d5067eddcdce55ed7968e9b53f" },
+    { "key": "attack_distance", "default": 4 },
+    { "key": "attack_offset_x", "default": 3 }
+  ]
+}

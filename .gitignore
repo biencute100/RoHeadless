@@ -1,0 +1,41 @@
+# === C++ / CMake build outputs ===============================================
+/build/
+/build-*/
+client/build/
+rbx_runtime/build/
+rbx_runtime/build-*/
+/Testing/
+compile_commands.json
+
+# === Packaged desktop releases ===============================================
+/artifacts/
+
+# === .NET / WPF build caches =================================================
+gui/**/bin/
+gui/**/obj/
+*.user
+*.suo
+
+# === Node / Vite frontend ====================================================
+gui/ui/node_modules/
+gui/ui/dist/
+
+# === Secrets, local state & logs (NEVER commit) ==============================
+.env
+.env.*
+*cookie*
+*roblosecurity*
+state.json
+history.json
+*.log
+
+# === Editor / OS / Python noise ==============================================
+.vs/
+.vscode/
+.idea/
+.cloud-attachments/
+__pycache__/
+*.py[cod]
+*.swp
+.DS_Store
+Thumbs.db

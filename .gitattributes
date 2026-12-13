@@ -1,0 +1,12 @@
+# Byte-exact fixtures. tests/vectors, run/, and client fixtures are compared
+# byte-for-byte by ctest (vectors-py, solver-regress-py, instances-parity), so
+# a CRLF checkout would fail every one of them. Force LF in the worktree
+# regardless of core.autocrlf.
+* text=auto eol=lf
+
+*.bin  binary
+*.png  binary
+*.jpg  binary
+*.ico  binary
+*.zst  binary
+*.raw  binary

@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\RoFarm.ico</ApplicationIcon>
+    <AssemblyName>RoFarm</AssemblyName>
+    <RootNamespace>RoFarm.App</RootNamespace>
+    <Version>2.0.0</Version>
+    <Company>RoHeadless</Company>
+    <Product>RoFarm</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\RoFarm.ico" />
+    <Resource Include="Assets\RoFarm.png" />
+    <Content Include="Assets\RoFarm.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <WebUiDir>$(MSBuildThisFileDirectory)..\ui\</WebUiDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="$(WebUiDir)dist\index.html" Link="ui\index.html" CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(WebUiDir)dist\index.html')" />
+  </ItemGroup>
+
+</Project>

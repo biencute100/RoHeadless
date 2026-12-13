@@ -1,0 +1,28 @@
+<Window x:Class="RoFarm.App.LoginWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="Sign in to Roblox — RoFarm"
+        Width="520" Height="740"
+        WindowStartupLocation="CenterOwner"
+        Background="#10152B"
+        Foreground="#F2EFE6"
+        Icon="pack://application:,,,/Assets/RoFarm.ico">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0" Background="#161D3A" BorderBrush="#29325A" BorderThickness="0,0,0,1" Padding="16,12">
+            <StackPanel>
+                <TextBlock Text="Roblox Account Sign-In" FontSize="15" FontWeight="SemiBold" Foreground="#F2EFE6" />
+                <TextBlock x:Name="HintText" Margin="0,4,0,0" FontSize="12" TextWrapping="Wrap" Foreground="#9EA9CE"
+                           Text="Sign in directly on Roblox. Your password never touches RoFarm — only the session cookie is encrypted locally via Windows DPAPI." />
+            </StackPanel>
+        </Border>
+        <wv2:WebView2 x:Name="Web" Grid.Row="1" Visibility="Hidden" />
+        <StackPanel x:Name="LoadingPanel" Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <TextBlock x:Name="LoadingText" Text="Opening isolated Roblox login..." FontSize="13" Foreground="#9EA9CE" HorizontalAlignment="Center" />
+        </StackPanel>
+    </Grid>
+</Window>

@@ -1,0 +1,26 @@
+[submodule "third_party/ngtcp2"]
+	path = third_party/ngtcp2
+	url = https://github.com/ngtcp2/ngtcp2
+	ignore = untracked
+[submodule "third_party/luau"]
+	path = third_party/luau
+	url = https://github.com/luau-lang/luau.git
+[submodule "third_party/doctest"]
+	path = third_party/doctest
+	url = https://github.com/doctest/doctest
+	ignore = untracked
+[submodule "third_party/jolt"]
+	path = third_party/jolt
+	url = https://github.com/jrouwe/JoltPhysics.git
+[submodule "third_party/nanovg"]
+	path = third_party/nanovg
+	url = https://github.com/memononen/nanovg.git
+[submodule "third_party/stb"]
+	path = third_party/stb
+	url = https://github.com/nothings/stb.git
+[submodule "third_party/minimp3"]
+	path = third_party/minimp3
+	url = https://github.com/lieff/minimp3
+[submodule "third_party/draco"]
+	path = third_party/draco
+	url = https://github.com/google/draco.git
