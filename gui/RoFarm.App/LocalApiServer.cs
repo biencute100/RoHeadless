@@ -185,6 +185,23 @@ public sealed class LocalApiServer : IDisposable
                 return;
             }
 
+            if (req.HttpMethod == "POST" && path == "/api/v1/accounts/clear-flags")
+            {
+                int cleared = 0;
+                foreach (var a in _store.State.Accounts)
+                {
+                    if (!string.IsNullOrEmpty(a.Flag) || !string.IsNullOrEmpty(a.FlagDetail))
+                    {
+                        a.Flag = "";
+                        a.FlagDetail = "";
+                        cleared++;
+                    }
+                }
+                if (cleared > 0) _store.SaveState();
+                await WriteJsonAsync(res, 200, new { ok = true, cleared });
+                return;
+            }
+
             if (req.HttpMethod == "POST" && path.StartsWith("/api/v1/accounts/", StringComparison.Ordinal))
             {
                 var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
@@ -208,6 +225,20 @@ public sealed class LocalApiServer : IDisposable
                     {
                         var r = await _runner.RejoinAccountAsync(id);
                         await WriteJsonAsync(res, r.Ok ? 200 : 400, new { r.Ok, r.Message });
+                        return;
+                    }
+                    if (action == "clear-flag")
+                    {
+                        var acc = _store.State.Accounts.FirstOrDefault(a => a.Id == id);
+                        if (acc is null)
+                        {
+                            await WriteJsonAsync(res, 404, new { ok = false, error = "account_not_found" });
+                            return;
+                        }
+                        acc.Flag = "";
+                        acc.FlagDetail = "";
+                        _store.SaveState();
+                        await WriteJsonAsync(res, 200, new { ok = true });
                         return;
                     }
                 }

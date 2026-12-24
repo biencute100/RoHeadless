@@ -638,6 +638,15 @@ public sealed class HeadlessRunner : IDisposable
                 slot.LastStatusPhase = phase;
                 if (phase == "in-game")
                 {
+                    s.Flag = "";
+                    slot.HandledAutoAction = false;
+                    var acc = _store.State.Accounts.FirstOrDefault(a => a.Id == accountId);
+                    if (acc is not null && (!string.IsNullOrEmpty(acc.Flag) || !string.IsNullOrEmpty(acc.FlagDetail)))
+                    {
+                        acc.Flag = "";
+                        acc.FlagDetail = "";
+                        _store.SaveState();
+                    }
                     _store.AddHistory(new HistoryEntry
                     {
                         AccountId = accountId,
