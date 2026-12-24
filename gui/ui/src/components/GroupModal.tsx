@@ -16,13 +16,14 @@ interface Props {
 const ALL_FLAGS = ['banned', 'dead', 'captcha', 'kicked'] as const;
 
 export function GroupModal({ initial, groups, scripts, proxies, t, onClose }: Props) {
+  const [tab, setTab] = useState<'basic' | 'engine' | 'auto'>('basic');
   const [name, setName] = useState(initial?.name ?? '');
   const [folderKind, setFolderKind] = useState<GroupItem['folderKind']>(initial?.folderKind ?? 'universal');
   const [placeInput, setPlaceInput] = useState(initial?.placeId ? String(initial.placeId) : '');
   const [serverMode, setServerMode] = useState<GroupItem['serverMode']>(initial?.serverMode ?? 'any');
   const [pinnedJobId, setPinnedJobId] = useState(initial?.pinnedJobId ?? '');
   const [privateServer, setPrivateServer] = useState(initial?.privateServer ?? '');
-  const [defaultScriptId, setDefaultScriptId] = useState(initial?.defaultScriptId ?? '');
+  const [defaultScriptId] = useState(initial?.defaultScriptId ?? '');
   const [scriptIds, setScriptIds] = useState<string[]>(
     initial?.scriptIds && initial.scriptIds.length > 0
       ? [...initial.scriptIds]
@@ -139,78 +140,201 @@ export function GroupModal({ initial, groups, scripts, proxies, t, onClose }: Pr
     <div class="modal-backdrop" onClick={onClose}>
       <div class="modal" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2 style={{ margin: 0, fontSize: '17px' }}>{initial?.id ? t.editGroup : t.addGroup}</h2>
-          <button class="btn btn-sm btn-ghost" onClick={onClose}>
+          <h2 style={{ margin: 0, fontSize: '17px', fontWeight: 800 }}>
+            {initial?.id ? t.editGroup : t.addGroup}
+          </h2>
+          <button class="btn btn-xs btn-ghost" onClick={onClose}>
             <X size={16} />
           </button>
         </div>
 
-        <div class="form-grid">
-          <div class="field">
-            <label>Folder Name</label>
-            <input
-              class="input"
-              placeholder="e.g. Main Farm / SDK Worker / Spares"
-              value={name}
-              onInput={(e) => setName((e.target as HTMLInputElement).value)}
-            />
-          </div>
-
-          <div class="field">
-            <label>{t.folderKind}</label>
-            <select
-              class="select"
-              value={folderKind}
-              onChange={(e) => setFolderKind((e.target as HTMLSelectElement).value as GroupItem['folderKind'])}
-            >
-              <option value="universal">{t.kindUniversal}</option>
-              <option value="sdk">{t.kindSdk}</option>
-              <option value="pool">{t.kindPool}</option>
-              <option value="flagged">{t.kindFlagged}</option>
-            </select>
-          </div>
-        </div>
-
         {isRunnable && (
+          <div class="subtabs">
+            <button class={`subtab ${tab === 'basic' ? 'is-on' : ''}`} onClick={() => setTab('basic')}>
+              {t.modalTabBasic}
+            </button>
+            <button class={`subtab ${tab === 'engine' ? 'is-on' : ''}`} onClick={() => setTab('engine')}>
+              {t.modalTabEngine}
+            </button>
+            <button class={`subtab ${tab === 'auto' ? 'is-on' : ''}`} onClick={() => setTab('auto')}>
+              {t.modalTabAuto}
+              {finishRules.length > 0 && <span class="tag">{finishRules.length}</span>}
+            </button>
+          </div>
+        )}
+
+        {/* TAB 1: BASIC */}
+        {(!isRunnable || tab === 'basic') && (
           <>
             <div class="form-grid">
               <div class="field">
-                <label>Place ID or Roblox Game URL</label>
+                <label>Tên thư mục</label>
                 <input
                   class="input"
-                  placeholder="1828509885 or https://www.roblox.com/games/..."
-                  value={placeInput}
-                  onInput={(e) => setPlaceInput((e.target as HTMLInputElement).value)}
+                  placeholder="VD: SV 1 / Farm chính / Kho dự phòng"
+                  value={name}
+                  onInput={(e) => setName((e.target as HTMLInputElement).value)}
                 />
               </div>
 
               <div class="field">
-                <label>{t.privateServer} (optional)</label>
-                <input
-                  class="input"
-                  placeholder="https://www.roblox.com/share?code=... or privateServerLinkCode"
-                  value={privateServer}
-                  onInput={(e) => setPrivateServer((e.target as HTMLInputElement).value)}
-                />
+                <label>{t.folderKind}</label>
+                <select
+                  class="select"
+                  value={folderKind}
+                  onChange={(e) => setFolderKind((e.target as HTMLSelectElement).value as GroupItem['folderKind'])}
+                >
+                  <option value="universal">{t.kindUniversal}</option>
+                  <option value="sdk">{t.kindSdk}</option>
+                  <option value="pool">{t.kindPool}</option>
+                  <option value="flagged">{t.kindFlagged}</option>
+                </select>
               </div>
             </div>
 
+            {isRunnable && (
+              <>
+                <div class="form-grid">
+                  <div class="field">
+                    <label>Place ID / Link Game</label>
+                    <input
+                      class="input"
+                      placeholder="1828509885 hoặc https://www.roblox.com/games/..."
+                      value={placeInput}
+                      onInput={(e) => setPlaceInput((e.target as HTMLInputElement).value)}
+                    />
+                  </div>
+                  <div class="field">
+                    <label>Chế độ chọn Server</label>
+                    <select
+                      class="select"
+                      value={serverMode}
+                      onChange={(e) => setServerMode((e.target as HTMLSelectElement).value as GroupItem['serverMode'])}
+                    >
+                      <option value="any">{t.serverAny}</option>
+                      <option value="same">{t.serverSame}</option>
+                      <option value="emptiest">{t.serverEmptiest}</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label>{t.privateServer}</label>
+                  <input
+                    class="input"
+                    placeholder="https://www.roblox.com/share?code=..."
+                    value={privateServer}
+                    onInput={(e) => setPrivateServer((e.target as HTMLInputElement).value)}
+                  />
+                </div>
+
+                {folderKind === 'sdk' ? (
+                  <div class="modal-section">
+                    <div class="modal-section-title">
+                      <span>Thư mục SDK Bundle (sdk.json + main.lua)</span>
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <input
+                        class="input mono"
+                        style={{ fontSize: '12px' }}
+                        placeholder="C:\path\to\sdk-bundle"
+                        value={sdkBundleDir}
+                        onInput={(e) => setSdkBundleDir((e.target as HTMLInputElement).value)}
+                      />
+                      <button
+                        class="btn"
+                        type="button"
+                        onClick={() => postHost({ type: 'browseSdkDir', reqId: reqIdRef.current })}
+                      >
+                        <FolderOpen size={14} /> Chọn
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div class="modal-section">
+                    <div class="modal-section-title">
+                      <span>Script tự chạy ({scriptIds.length})</span>
+                    </div>
+                    {scripts.length === 0 ? (
+                      <span style={{ fontSize: '12px', color: 'var(--ink-3)' }}>
+                        Chưa có script nào trong thư viện.
+                      </span>
+                    ) : (
+                      <>
+                        <div class="check-list">
+                          {scripts.map((s) => {
+                            const on = scriptIds.includes(s.id);
+                            return (
+                              <button
+                                type="button"
+                                key={s.id}
+                                class={`check-chip ${on ? 'is-on' : ''}`}
+                                onClick={() => toggleScript(s.id)}
+                              >
+                                {on ? '✓' : '+'} {s.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {scriptIds.length > 1 && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '4px' }}>
+                            {scriptIds.map((sid, idx) => {
+                              const sc = scripts.find((x) => x.id === sid);
+                              return (
+                                <div
+                                  key={sid}
+                                  style={{
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    fontSize: '12px',
+                                    padding: '4px 8px',
+                                    background: 'var(--panel)',
+                                    borderRadius: 'var(--r-s)',
+                                    border: '1px solid var(--line)',
+                                  }}
+                                >
+                                  <span>
+                                    <strong>#{idx + 1}</strong> {sc?.name ?? sid}
+                                  </span>
+                                  <div style={{ display: 'flex', gap: '4px' }}>
+                                    <button
+                                      type="button"
+                                      class="btn btn-xs btn-ghost"
+                                      disabled={idx === 0}
+                                      onClick={() => moveScript(idx, -1)}
+                                    >
+                                      <ArrowUp size={12} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      class="btn btn-xs btn-ghost"
+                                      disabled={idx === scriptIds.length - 1}
+                                      onClick={() => moveScript(idx, 1)}
+                                    >
+                                      <ArrowDown size={12} />
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        )}
+
+        {/* TAB 2: ENGINE & PROXY */}
+        {isRunnable && tab === 'engine' && (
+          <>
             <div class="form-grid">
               <div class="field">
-                <label>Server Selection</label>
-                <select
-                  class="select"
-                  value={serverMode}
-                  onChange={(e) => setServerMode((e.target as HTMLSelectElement).value as GroupItem['serverMode'])}
-                >
-                  <option value="any">{t.serverAny}</option>
-                  <option value="same">{t.serverSame}</option>
-                  <option value="emptiest">{t.serverEmptiest}</option>
-                </select>
-              </div>
-
-              <div class="field">
-                <label>Headless Engine Preset</label>
+                <label>Cấu hình Engine</label>
                 <select
                   class="select"
                   value={enginePreset}
@@ -222,44 +346,17 @@ export function GroupModal({ initial, groups, scripts, proxies, t, onClose }: Pr
                   <option value="custom">{t.presetCustom}</option>
                 </select>
               </div>
-            </div>
-
-            <div class="form-grid">
               <div class="field">
-                <label>FPS Cap (0 = unlimited, 10-60 recommended)</label>
-                <input
-                  class="input"
-                  type="number"
-                  min={0}
-                  max={240}
-                  value={fpsCap}
-                  onInput={(e) => setFpsCap(Number((e.target as HTMLInputElement).value) || 0)}
-                />
-              </div>
-
-              <div class="field">
-                <label>Max Concurrent Alts (0 = unlimited)</label>
-                <input
-                  class="input"
-                  type="number"
-                  min={0}
-                  max={500}
-                  value={maxConcurrent}
-                  onInput={(e) => setMaxConcurrent(Number((e.target as HTMLInputElement).value) || 0)}
-                />
-              </div>
-
-              <div class="field">
-                <label>Proxy Group</label>
+                <label>Nhóm Proxy</label>
                 <select
                   class="select"
                   value={proxyGroup}
                   onChange={(e) => setProxyGroup((e.target as HTMLSelectElement).value)}
                 >
-                  <option value="">Direct (no proxy)</option>
+                  <option value="">Trực tiếp (không proxy)</option>
                   {proxyGroupNames.map((g) => (
                     <option key={g} value={g}>
-                      {g} ({proxies.filter((p) => p.group === g && p.enabled).length} enabled)
+                      {g} ({proxies.filter((p) => p.group === g && p.enabled).length} bật)
                     </option>
                   ))}
                   {proxyGroup && !proxyGroupNames.includes(proxyGroup) && (
@@ -269,111 +366,66 @@ export function GroupModal({ initial, groups, scripts, proxies, t, onClose }: Pr
               </div>
             </div>
 
-            {folderKind === 'sdk' ? (
-              <div class="modal-section">
-                <div class="modal-section-title">
-                  <span>SDK Bundle Directory (sdk.json + main.lua)</span>
-                </div>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <input
-                    class="input"
-                    style={{ fontFamily: 'var(--font-mono)', fontSize: '12px' }}
-                    placeholder="C:\path\to\my-sdk-bundle"
-                    value={sdkBundleDir}
-                    onInput={(e) => setSdkBundleDir((e.target as HTMLInputElement).value)}
-                  />
-                  <button
-                    class="btn"
-                    type="button"
-                    onClick={() => postHost({ type: 'browseSdkDir', reqId: reqIdRef.current })}
-                  >
-                    <FolderOpen size={14} /> Browse
-                  </button>
-                </div>
+            <div class="form-grid">
+              <div class="field">
+                <label>Giới hạn FPS (0 = không giới hạn)</label>
+                <input
+                  class="input"
+                  type="number"
+                  min={0}
+                  max={240}
+                  value={fpsCap}
+                  onInput={(e) => setFpsCap(Number((e.target as HTMLInputElement).value) || 0)}
+                />
               </div>
-            ) : (
-              <div class="modal-section">
-                <div class="modal-section-title">
-                  <span>Multi-Script Auto-Exec Order ({scriptIds.length})</span>
-                </div>
-                {scripts.length === 0 ? (
-                  <span style={{ fontSize: '12px', color: 'var(--ink-3)' }}>
-                    No scripts in library yet. Create scripts in Scripts & Luau.
-                  </span>
-                ) : (
-                  <>
-                    <div class="check-list">
-                      {scripts.map((s) => {
-                        const on = scriptIds.includes(s.id);
-                        return (
-                          <button
-                            type="button"
-                            key={s.id}
-                            class={`check-chip ${on ? 'is-on' : ''}`}
-                            onClick={() => toggleScript(s.id)}
-                          >
-                            <span>{on ? '✓' : '+'}</span>
-                            <span>{s.name}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {scriptIds.length > 1 && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '4px' }}>
-                        {scriptIds.map((sid, idx) => {
-                          const sc = scripts.find((x) => x.id === sid);
-                          return (
-                            <div
-                              key={sid}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                fontSize: '12px',
-                                padding: '4px 8px',
-                                background: 'var(--bg)',
-                                borderRadius: 'var(--r-s)',
-                                border: '1px solid var(--line)',
-                              }}
-                            >
-                              <span>
-                                <strong>#{idx + 1}</strong> {sc?.name ?? sid}
-                              </span>
-                              <div style={{ display: 'flex', gap: '4px' }}>
-                                <button
-                                  type="button"
-                                  class="btn btn-sm btn-ghost"
-                                  disabled={idx === 0}
-                                  onClick={() => moveScript(idx, -1)}
-                                >
-                                  <ArrowUp size={12} />
-                                </button>
-                                <button
-                                  type="button"
-                                  class="btn btn-sm btn-ghost"
-                                  disabled={idx === scriptIds.length - 1}
-                                  onClick={() => moveScript(idx, 1)}
-                                >
-                                  <ArrowDown size={12} />
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </>
-                )}
+              <div class="field">
+                <label>Số bot chạy tối đa cùng lúc (0 = không giới hạn)</label>
+                <input
+                  class="input"
+                  type="number"
+                  min={0}
+                  max={500}
+                  value={maxConcurrent}
+                  onInput={(e) => setMaxConcurrent(Number((e.target as HTMLInputElement).value) || 0)}
+                />
               </div>
-            )}
+            </div>
 
+            <div class="form-grid">
+              <div class="field">
+                <label>Cố định JobId (tùy chọn)</label>
+                <input
+                  class="input mono"
+                  style={{ fontSize: '12px' }}
+                  placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                  value={pinnedJobId}
+                  onInput={(e) => setPinnedJobId((e.target as HTMLInputElement).value)}
+                />
+              </div>
+              <div class="field">
+                <label>Tham số CLI bổ sung</label>
+                <input
+                  class="input mono"
+                  style={{ fontSize: '12px' }}
+                  placeholder="--pump-ms 20 --spawn-retry 5"
+                  value={customArgs}
+                  onInput={(e) => setCustomArgs((e.target as HTMLInputElement).value)}
+                />
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* TAB 3: AUTOMATION */}
+        {isRunnable && tab === 'auto' && (
+          <>
             <div class="modal-section">
               <div class="modal-section-title">
                 <span>{t.sparesSection}</span>
               </div>
               <div class="form-grid">
                 <div class="field">
-                  <label>Spares Pool Folder</label>
+                  <label>Kho acc dự phòng (Pool)</label>
                   <select
                     class="select"
                     value={spareFolderId}
@@ -382,29 +434,29 @@ export function GroupModal({ initial, groups, scripts, proxies, t, onClose }: Pr
                     <option value="">{t.none}</option>
                     {otherGroups.map((g) => (
                       <option key={g.id} value={g.id}>
-                        {g.name} ({g.folderKind})
+                        {g.name}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div class="field">
-                  <label>Move Flagged Accounts To</label>
+                  <label>Chuyển acc bị cờ sang</label>
                   <select
                     class="select"
                     value={flaggedFolderId}
                     onChange={(e) => setFlaggedFolderId((e.target as HTMLSelectElement).value)}
                   >
-                    <option value="">Keep in current folder</option>
+                    <option value="">Giữ ở thư mục hiện tại</option>
                     {otherGroups.map((g) => (
                       <option key={g.id} value={g.id}>
-                        {g.name} ({g.folderKind})
+                        {g.name}
                       </option>
                     ))}
                   </select>
                 </div>
               </div>
               <div class="field">
-                <label>Trigger Auto-Replace on Flags</label>
+                <label>Kích hoạt khi dính cờ</label>
                 <div class="check-list">
                   {ALL_FLAGS.map((fl) => {
                     const on = spareFlags.includes(fl);
@@ -426,13 +478,13 @@ export function GroupModal({ initial, groups, scripts, proxies, t, onClose }: Pr
             <div class="modal-section">
               <div class="modal-section-title">
                 <span>{t.finishRules} ({finishRules.length}/8)</span>
-                <button type="button" class="btn btn-sm" disabled={finishRules.length >= 8} onClick={addFinishRule}>
+                <button type="button" class="btn btn-xs" disabled={finishRules.length >= 8} onClick={addFinishRule}>
                   <Plus size={12} /> {t.addRule}
                 </button>
               </div>
               {finishRules.length === 0 ? (
                 <span style={{ fontSize: '12px', color: 'var(--ink-3)' }}>
-                  Route accounts to another folder when WService.finish() / api.finish() is called, a stat reaches a target, an item drops, or uptime expires.
+                  Chưa có quy tắc tự chuyển thư mục.
                 </span>
               ) : (
                 finishRules.map((rule, idx) => (
@@ -442,7 +494,7 @@ export function GroupModal({ initial, groups, scripts, proxies, t, onClose }: Pr
                       border: '1px solid var(--line)',
                       borderRadius: 'var(--r-s)',
                       padding: '10px',
-                      background: 'var(--bg)',
+                      background: 'var(--panel)',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '8px',
@@ -453,7 +505,7 @@ export function GroupModal({ initial, groups, scripts, proxies, t, onClose }: Pr
                         class="input"
                         style={{ flex: 1, padding: '5px 8px' }}
                         value={rule.name}
-                        placeholder="Rule name"
+                        placeholder="Tên quy tắc"
                         onInput={(e) => updateRule(idx, { name: (e.target as HTMLInputElement).value })}
                       />
                       <select
@@ -467,15 +519,11 @@ export function GroupModal({ initial, groups, scripts, proxies, t, onClose }: Pr
                         }
                       >
                         <option value="script">Script finish()</option>
-                        <option value="stat">Stat &gt;= target</option>
-                        <option value="item">Item dropped</option>
-                        <option value="time">Uptime (mins)</option>
+                        <option value="stat">Stat &gt;= mục tiêu</option>
+                        <option value="item">Nhặt vật phẩm</option>
+                        <option value="time">Thời gian (phút)</option>
                       </select>
-                      <button
-                        type="button"
-                        class="btn btn-sm btn-danger"
-                        onClick={() => removeRule(idx)}
-                      >
+                      <button type="button" class="btn btn-xs btn-danger" onClick={() => removeRule(idx)}>
                         <Trash2 size={12} />
                       </button>
                     </div>
@@ -486,7 +534,7 @@ export function GroupModal({ initial, groups, scripts, proxies, t, onClose }: Pr
                           <input
                             class="input"
                             style={{ padding: '5px 8px' }}
-                            placeholder="Stat key (e.g. gems)"
+                            placeholder="Tên stat (VD: gems)"
                             value={rule.statKey}
                             onInput={(e) => updateRule(idx, { statKey: (e.target as HTMLInputElement).value })}
                           />
@@ -494,7 +542,7 @@ export function GroupModal({ initial, groups, scripts, proxies, t, onClose }: Pr
                             class="input"
                             type="number"
                             style={{ padding: '5px 8px' }}
-                            placeholder="Target value"
+                            placeholder="Giá trị mục tiêu"
                             value={rule.statTarget}
                             onInput={(e) => updateRule(idx, { statTarget: Number((e.target as HTMLInputElement).value) || 0 })}
                           />
@@ -505,14 +553,14 @@ export function GroupModal({ initial, groups, scripts, proxies, t, onClose }: Pr
                           <input
                             class="input"
                             style={{ padding: '5px 8px' }}
-                            placeholder="Item name contains..."
+                            placeholder="Tên vật phẩm chứa..."
                             value={rule.itemPattern}
                             onInput={(e) => updateRule(idx, { itemPattern: (e.target as HTMLInputElement).value })}
                           />
                           <input
                             class="input"
                             style={{ padding: '5px 8px' }}
-                            placeholder="Rarity (optional)"
+                            placeholder="Độ hiếm (tùy chọn)"
                             value={rule.itemRarity}
                             onInput={(e) => updateRule(idx, { itemRarity: (e.target as HTMLInputElement).value })}
                           />
@@ -524,7 +572,7 @@ export function GroupModal({ initial, groups, scripts, proxies, t, onClose }: Pr
                           type="number"
                           min={1}
                           style={{ padding: '5px 8px' }}
-                          placeholder="Minutes"
+                          placeholder="Phút"
                           value={rule.timeMinutes}
                           onInput={(e) => updateRule(idx, { timeMinutes: Number((e.target as HTMLInputElement).value) || 1 })}
                         />
@@ -536,10 +584,10 @@ export function GroupModal({ initial, groups, scripts, proxies, t, onClose }: Pr
                         value={rule.targetFolderId ?? ''}
                         onChange={(e) => updateRule(idx, { targetFolderId: (e.target as HTMLSelectElement).value || null })}
                       >
-                        <option value="">Stop only (no move)</option>
+                        <option value="">Chỉ dừng lại</option>
                         {otherGroups.map((g) => (
                           <option key={g.id} value={g.id}>
-                            Move → {g.name}
+                            Chuyển → {g.name}
                           </option>
                         ))}
                       </select>
@@ -550,34 +598,12 @@ export function GroupModal({ initial, groups, scripts, proxies, t, onClose }: Pr
                           checked={rule.autoStartInTarget}
                           onChange={(e) => updateRule(idx, { autoStartInTarget: (e.target as HTMLInputElement).checked })}
                         />
-                        Auto-start in target folder
+                        Tự chạy ở thư mục mới
                       </label>
                     </div>
                   </div>
                 ))
               )}
-            </div>
-
-            <div class="form-grid">
-              <div class="field">
-                <label>Pinned JobId (optional)</label>
-                <input
-                  class="input"
-                  placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                  value={pinnedJobId}
-                  onInput={(e) => setPinnedJobId((e.target as HTMLInputElement).value)}
-                />
-              </div>
-              <div class="field">
-                <label>Extra CLI Flags (optional)</label>
-                <input
-                  class="input"
-                  style={{ fontFamily: 'var(--font-mono)', fontSize: '12px' }}
-                  placeholder="--pump-ms 20 --spawn-retry 5"
-                  value={customArgs}
-                  onInput={(e) => setCustomArgs((e.target as HTMLInputElement).value)}
-                />
-              </div>
             </div>
           </>
         )}

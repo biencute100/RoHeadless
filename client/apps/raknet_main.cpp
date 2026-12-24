@@ -1298,18 +1298,44 @@ int raknetMain(int argc, char** argv) {
     st["lastDisconnectReason"] = last_disconnect_reason;
     st["mode"] = sdk_bundle ? "sdk" : "universal";
     // Classify account flag for supervisors (Auto-Replace / Spares Pool).
+    // Never carry a stale flag once the bot is live in-game; never misclassify
+    // generic Roblox kicks (code 267 = Player:Kick) as "banned" or transient
+    // HTTP 403 / challenge responses as "dead".
     std::string acc_flag;
-    if (last_disconnect_code == 267 || last_disconnect_reason.find("moderated") != std::string::npos)
-      acc_flag = "banned";
-    else if (last_disconnect_reason.find("401") != std::string::npos ||
-             last_disconnect_reason.find("403") != std::string::npos ||
-             last_disconnect_reason.find("cookie was rejected") != std::string::npos)
-      acc_flag = "dead";
-    else if (last_disconnect_reason.find("captcha") != std::string::npos ||
-             last_disconnect_reason.find("Captcha") != std::string::npos)
-      acc_flag = "captcha";
-    else if (last_disconnect_code != 0 && last_disconnect_code != 0x0114)
-      acc_flag = "kicked";
+    if (state != "in-game") {
+      std::string low = last_disconnect_reason;
+      for (char& ch : low)
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+      if (low.find("[captcha]") != std::string::npos ||
+          low.find("captcha") != std::string::npos ||
+          low.find("funcaptcha") != std::string::npos ||
+          low.find("arkose") != std::string::npos) {
+        acc_flag = "captcha";
+      } else if (low.find("[facelock]") != std::string::npos ||
+                 low.find("[2sv]") != std::string::npos ||
+                 low.find("[reauth]") != std::string::npos ||
+                 low.find("[xacminh") != std::string::npos ||
+                 low.find("rblx-challenge") != std::string::npos ||
+                 low.find("challenge-type=") != std::string::npos) {
+        acc_flag = "verify";
+      } else if (low.find("[no_access]") != std::string::npos ||
+                 low.find("does not have access") != std::string::npos ||
+                 low.find("status=12") != std::string::npos) {
+        acc_flag = "no_access";
+      } else if (low.find("moderated") != std::string::npos ||
+                 low.find("account has been deleted") != std::string::npos ||
+                 low.find("account has been banned") != std::string::npos ||
+                 low.find("banned from roblox") != std::string::npos) {
+        acc_flag = "banned";
+      } else if (low.find("http 401") != std::string::npos ||
+                 low.find("status=401") != std::string::npos ||
+                 low.find("unauthorized") != std::string::npos ||
+                 low.find("cookie was rejected") != std::string::npos) {
+        acc_flag = "dead";
+      } else if (last_disconnect_code != 0 && last_disconnect_code != 0x0114) {
+        acc_flag = "kicked";
+      }
+    }
     st["flag"] = acc_flag;
     if (live) {
       st["worldReady"] = live->has_world();
@@ -2762,6 +2788,8 @@ int raknetMain(int argc, char** argv) {
           }
           if (!world_announced && live->has_world()) {
             world_announced = true;
+            last_disconnect_code = 0;
+            last_disconnect_reason.clear();
             emitStatus("in-game", "world ready");
           }
         }

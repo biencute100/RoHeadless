@@ -10,27 +10,30 @@ import {
   FolderOpen,
   FileText,
   Sparkles,
+  BarChart3,
 } from 'lucide-preact';
 import { AccountItem, GroupItem, LiveAltState, ScriptItem, WorkspaceFileItem } from '../types';
 import { Dict } from '../i18n';
 import { onHostMessage, postHost } from '../bridge';
+import { TrackStatsPage } from './TrackStatsPage';
 
 interface Props {
   scripts: ScriptItem[];
   accounts: AccountItem[];
   groups: GroupItem[];
   live: Record<string, LiveAltState>;
+  streamMode: boolean;
   t: Dict;
   lastSavedId: string;
 }
 
-export function ScriptsPage({ scripts, accounts, groups, live, t, lastSavedId }: Props) {
-  const [subTab, setSubTab] = useState<'editor' | 'workspace'>('editor');
+export function ScriptsPage({ scripts, accounts, groups, live, streamMode, t, lastSavedId }: Props) {
+  const [subTab, setSubTab] = useState<'editor' | 'workspace' | 'stats'>('editor');
   const [selectedId, setSelectedId] = useState<string>(scripts[0]?.id ?? '__new__');
   const [name, setName] = useState(scripts[0]?.name ?? 'My Farm Script');
   const [description, setDescription] = useState(scripts[0]?.description ?? '');
   const [content, setContent] = useState(
-    scripts[0]?.content ?? '-- Write Luau code here\nprint("Hello from RoFarm!", game.PlaceId)\n',
+    scripts[0]?.content ?? '-- Luau script\nprint("Hello from RoFarm!", game.PlaceId)\n',
   );
   const [runOnceMode, setRunOnceMode] = useState(false);
   const [showVersions, setShowVersions] = useState(false);
@@ -96,19 +99,17 @@ export function ScriptsPage({ scripts, accounts, groups, live, t, lastSavedId }:
   const createNew = () => {
     setRunOnceMode(false);
     setSelectedId('__new__');
-    setName('New Script ' + (scripts.length + 1));
-    setDescription('Custom headless Luau script');
-    setContent(
-      '--[==[@wservice.boot\nreturn function(B)\n  B.world.drop("Workspace.Effects")\nend\n]==]\nlocal Players = game:GetService("Players")\nlocal lp = Players.LocalPlayer\nWService.track("status", "Farming")\nprint("Running on", lp and lp.Name or "LocalPlayer", "PlaceId:", game.PlaceId)\n',
-    );
+    setName('Script ' + (scripts.length + 1));
+    setDescription('');
+    setContent('-- Luau script\nlocal Players = game:GetService("Players")\nprint("Running on", Players.LocalPlayer.Name)\n');
   };
 
   const openRunOnce = () => {
     setRunOnceMode(true);
     setSelectedId('__new__');
-    setName('Scratch Snippet');
-    setDescription('One-shot push (not saved to library)');
-    setContent('-- Run Once scratch snippet\nprint("PlaceId:", game.PlaceId, "Players:", #game.Players:GetPlayers())\n');
+    setName('Scratch');
+    setDescription('');
+    setContent('-- Chạy 1 lần (không lưu)\nprint("PlaceId:", game.PlaceId, "Players:", #game.Players:GetPlayers())\n');
   };
 
   const saveScript = () => {
@@ -146,51 +147,53 @@ export function ScriptsPage({ scripts, accounts, groups, live, t, lastSavedId }:
           <h1>{t.scriptsTitle}</h1>
           <p class="page-sub">{t.scriptsSub}</p>
         </div>
-        <div class="actions-row">
-          <div class="segmented">
-            <button class={subTab === 'editor' ? 'is-on' : ''} onClick={() => setSubTab('editor')}>
-              <Code2 size={13} /> {t.tabEditor}
-            </button>
-            <button class={subTab === 'workspace' ? 'is-on' : ''} onClick={() => setSubTab('workspace')}>
-              <FolderOpen size={13} /> {t.tabWorkspace}
-            </button>
-          </div>
-        </div>
       </div>
 
-      {subTab === 'editor' ? (
+      <div class="subtabs">
+        <button class={`subtab ${subTab === 'editor' ? 'is-on' : ''}`} onClick={() => setSubTab('editor')}>
+          <Code2 size={14} /> {t.tabEditor}
+        </button>
+        <button class={`subtab ${subTab === 'workspace' ? 'is-on' : ''}`} onClick={() => setSubTab('workspace')}>
+          <FolderOpen size={14} /> {t.tabWorkspace}
+        </button>
+        <button class={`subtab ${subTab === 'stats' ? 'is-on' : ''}`} onClick={() => setSubTab('stats')}>
+          <BarChart3 size={14} /> {t.tabStats}
+        </button>
+      </div>
+
+      {subTab === 'editor' && (
         <>
           <div class="toolbar">
             <div class="actions-row">
               <button class="btn btn-sm" onClick={createNew}>
                 <Plus size={14} /> {t.newScript}
               </button>
-              <button class={`btn btn-sm ${runOnceMode ? 'btn-primary' : ''}`} onClick={openRunOnce}>
-                <Sparkles size={14} /> {t.runOnce}
+              <button class={`btn btn-sm ${runOnceMode ? 'btn-cobalt' : ''}`} onClick={openRunOnce}>
+                <Sparkles size={13} /> {t.runOnce}
               </button>
               {!runOnceMode && (
                 <button class="btn btn-sm" onClick={saveScript}>
-                  <Save size={14} /> {t.save}
+                  <Save size={13} /> {t.save}
                 </button>
               )}
               {selectedScript && (
                 <button
-                  class={`btn btn-sm ${showVersions ? 'btn-primary' : ''}`}
+                  class={`btn btn-sm ${showVersions ? 'btn-cobalt' : ''}`}
                   onClick={() => setShowVersions((v) => !v)}
                 >
-                  <HistoryIcon size={14} /> {t.versionHistory} ({versions.length})
+                  <HistoryIcon size={13} /> {t.versionHistory} ({versions.length})
                 </button>
               )}
             </div>
             <button class="btn btn-primary" disabled={runningAlts.length === 0 || !content.trim()} onClick={pushNow}>
-              <Send size={15} /> {t.pushNow} ({runningAlts.length})
+              <Send size={14} /> {t.pushNow} ({runningAlts.length})
             </button>
           </div>
 
           <div class="scripts-layout">
             <div class="panel" style={{ padding: '12px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 700, color: 'var(--ink-2)' }}>
-                <Code2 size={15} /> Library ({scripts.length})
+              <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--ink-3)', textTransform: 'uppercase' }}>
+                Thư viện ({scripts.length})
               </div>
               <div class="script-list">
                 {scripts.map((s) => (
@@ -207,7 +210,7 @@ export function ScriptsPage({ scripts, accounts, groups, live, t, lastSavedId }:
                   >
                     <strong>{s.name}</strong>
                     <span>
-                      {s.description || `${s.content.length} chars`}
+                      {s.description || `${s.content.length} ký tự`}
                       {s.versions?.length ? ` · ${s.versions.length}v` : ''}
                     </span>
                   </button>
@@ -219,22 +222,22 @@ export function ScriptsPage({ scripts, accounts, groups, live, t, lastSavedId }:
               {!runOnceMode && (
                 <div class="form-grid">
                   <div class="field">
-                    <label>Script Name</label>
+                    <label>Tên Script</label>
                     <input class="input" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
                   </div>
                   <div class="field">
-                    <label>Description</label>
+                    <label>Mô tả ngắn</label>
                     <input class="input" value={description} onInput={(e) => setDescription((e.target as HTMLInputElement).value)} />
                   </div>
                 </div>
               )}
 
-              <div class="toolbar" style={{ padding: '8px 12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '12px', color: 'var(--ink-3)', fontWeight: 600 }}>Target:</span>
+                  <span style={{ fontSize: '12px', color: 'var(--ink-3)', fontWeight: 700 }}>Đẩy tới:</span>
                   <select
                     class="select"
-                    style={{ width: '175px', padding: '5px 8px' }}
+                    style={{ width: '185px', padding: '5px 8px' }}
                     value={targetType}
                     onChange={(e) => {
                       const v = (e.target as HTMLSelectElement).value as 'all' | 'group' | 'alt';
@@ -250,7 +253,7 @@ export function ScriptsPage({ scripts, accounts, groups, live, t, lastSavedId }:
                   {targetType === 'group' && (
                     <select
                       class="select"
-                      style={{ width: '185px', padding: '5px 8px' }}
+                      style={{ width: '180px', padding: '5px 8px' }}
                       value={targetId || groups[0]?.id || ''}
                       onChange={(e) => setTargetId((e.target as HTMLSelectElement).value)}
                     >
@@ -274,7 +277,7 @@ export function ScriptsPage({ scripts, accounts, groups, live, t, lastSavedId }:
                       ) : (
                         runningAlts.map((a) => (
                           <option key={a.id} value={a.id}>
-                            {a.displayName || a.username} (:{live[a.id]?.execPort})
+                            {a.displayName || a.username}
                           </option>
                         ))
                       )}
@@ -284,10 +287,10 @@ export function ScriptsPage({ scripts, accounts, groups, live, t, lastSavedId }:
 
                 {!runOnceMode && selectedId && selectedId !== '__new__' && (
                   <button
-                    class="btn btn-sm btn-danger"
+                    class="btn btn-xs btn-danger"
                     onClick={() => postHost({ type: 'deleteScript', id: selectedId })}
                   >
-                    <Trash2 size={13} /> Delete
+                    <Trash2 size={12} /> {t.remove}
                   </button>
                 )}
               </div>
@@ -299,10 +302,10 @@ export function ScriptsPage({ scripts, accounts, groups, live, t, lastSavedId }:
                   </div>
                   {versions.length === 0 ? (
                     <span style={{ fontSize: '12px', color: 'var(--ink-3)' }}>
-                      No previous revisions saved yet. Saving edits creates automatic snapshots (up to 20).
+                      Chưa có phiên bản cũ nào được lưu.
                     </span>
                   ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '180px', overflowY: 'auto' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '160px', overflowY: 'auto' }}>
                       {versions.map((v) => (
                         <div
                           key={v.id}
@@ -310,18 +313,18 @@ export function ScriptsPage({ scripts, accounts, groups, live, t, lastSavedId }:
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'space-between',
-                            padding: '6px 10px',
+                            padding: '5px 9px',
                             borderRadius: 'var(--r-s)',
-                            background: 'var(--bg)',
+                            background: 'var(--panel)',
                             border: '1px solid var(--line)',
                             fontSize: '12px',
                           }}
                         >
-                          <span style={{ fontFamily: 'var(--font-mono)' }}>
-                            {new Date(v.savedUtc).toLocaleString()} · {v.content.length} chars
+                          <span class="mono">
+                            {new Date(v.savedUtc).toLocaleString()} · {v.content.length} ký tự
                           </span>
                           <button
-                            class="btn btn-sm"
+                            class="btn btn-xs"
                             onClick={() => {
                               postHost({ type: 'restoreScriptVersion', scriptId: selectedScript.id, versionId: v.id });
                               setContent(v.content);
@@ -338,7 +341,7 @@ export function ScriptsPage({ scripts, accounts, groups, live, t, lastSavedId }:
 
               <textarea
                 class="textarea selectable"
-                style={{ minHeight: '360px', flex: 1 }}
+                style={{ minHeight: '350px', flex: 1 }}
                 spellcheck={false}
                 value={content}
                 onInput={(e) => setContent((e.target as HTMLTextAreaElement).value)}
@@ -346,7 +349,9 @@ export function ScriptsPage({ scripts, accounts, groups, live, t, lastSavedId }:
             </div>
           </div>
         </>
-      ) : (
+      )}
+
+      {subTab === 'workspace' && (
         <div class="scripts-layout">
           <div class="panel" style={{ padding: '12px' }}>
             <div class="field">
@@ -363,22 +368,22 @@ export function ScriptsPage({ scripts, accounts, groups, live, t, lastSavedId }:
                 ))}
               </select>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', color: 'var(--ink-2)', fontWeight: 700 }}>
-              <span>Files ({wsFiles.length})</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', color: 'var(--ink-3)', fontWeight: 700 }}>
+              <span>FILES ({wsFiles.length})</span>
               <button
-                class="btn btn-sm"
+                class="btn btn-xs"
                 onClick={() => {
                   setWsPath('new_config.json');
                   setWsContent('{\n}\n');
                 }}
               >
-                <Plus size={12} /> New
+                <Plus size={12} /> Mới
               </button>
             </div>
             <div class="script-list">
               {wsFiles.length === 0 ? (
-                <span style={{ fontSize: '12px', color: 'var(--ink-3)', padding: '8px 4px' }}>
-                  Workspace is empty. Files saved here are shared by readfile() / writefile() across all accounts in this folder.
+                <span style={{ fontSize: '12px', color: 'var(--ink-3)', padding: '6px 2px' }}>
+                  Workspace đang trống.
                 </span>
               ) : (
                 wsFiles.map((f) => (
@@ -400,9 +405,9 @@ export function ScriptsPage({ scripts, accounts, groups, live, t, lastSavedId }:
           <div class="panel" style={{ gap: '10px' }}>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               <input
-                class="input"
-                style={{ fontFamily: 'var(--font-mono)', flex: 1 }}
-                placeholder="config.json or notes/targets.txt"
+                class="input mono"
+                style={{ flex: 1 }}
+                placeholder="config.json"
                 value={wsPath}
                 onInput={(e) => setWsPath((e.target as HTMLInputElement).value)}
               />
@@ -423,13 +428,23 @@ export function ScriptsPage({ scripts, accounts, groups, live, t, lastSavedId }:
             </div>
             <textarea
               class="textarea selectable"
-              style={{ minHeight: '380px', flex: 1 }}
+              style={{ minHeight: '370px', flex: 1 }}
               spellcheck={false}
               value={wsContent}
               onInput={(e) => setWsContent((e.target as HTMLTextAreaElement).value)}
             />
           </div>
         </div>
+      )}
+
+      {subTab === 'stats' && (
+        <TrackStatsPage
+          accounts={accounts}
+          groups={groups}
+          live={live}
+          streamMode={streamMode}
+          t={t}
+        />
       )}
     </div>
   );

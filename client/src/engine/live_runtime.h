@@ -130,6 +130,7 @@ class LiveRuntime {
     // 0x83/04 hydration event carries this ref; a capture's ref is another
     // session's and is rejected).
     uint32_t local_player_ref() const;
+    uint64_t local_player_lo() const;
     // First UnitVector3 field of the local PlayerControlState, if the local
     // Player has one. `field` receives its name. False means no Player, no
     // PlayerControlState, or no UnitVector3 field; callers must fall back to

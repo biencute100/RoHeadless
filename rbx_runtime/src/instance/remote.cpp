@@ -47,7 +47,7 @@ uint16_t g_remote_event_id = 0x11bb;
 uint16_t g_unreliable_event_id = 0x11bb;
 uint16_t g_remote_function_invoke_id = 0x1200;
 uint32_t g_local_player_ref = 0;
-uint32_t g_local_player_lo = 1;
+uint64_t g_local_player_lo = 1;
 int64_t g_next_invoke_id = 0;
 
 struct PendingInvoke {
@@ -471,7 +471,7 @@ int m_invoke_server(lua_State* L) {
         return 0;
     }
     const int th_ref = ref_new(L);
-    double timeout = 6.0;
+    double timeout = 12.0;
     if (const char* env = std::getenv("RBX_INVOKE_TIMEOUT"); env && *env) {
         const double parsed = std::strtod(env, nullptr);
         if (parsed > 0.05 && parsed <= 120.0)
@@ -505,7 +505,7 @@ void set_remote_event_ids(uint16_t remote_event_id,
         g_remote_function_invoke_id = remote_function_invoke_id;
 }
 
-void set_remote_local_player(uint32_t ref, uint32_t lo) {
+void set_remote_local_player(uint32_t ref, uint64_t lo) {
     g_local_player_ref = ref;
     g_local_player_lo = lo ? lo : 1;
 }

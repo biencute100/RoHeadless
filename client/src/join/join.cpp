@@ -5,6 +5,7 @@
 #include <curl/curl.h>
 
 #include <chrono>
+#include <cctype>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -18,6 +19,70 @@ namespace {
 size_t writeCb(char* ptr, size_t size, size_t nmemb, void* ud) {
   static_cast<std::string*>(ud)->append(ptr, size * nmemb);
   return size * nmemb;
+}
+
+// Captures Roblox's generic-challenge response headers so a failed join can say
+// WHY it failed (captcha / face id / 2SV / re-auth) instead of only a status
+// code. Roblox puts the block kind in rblx-challenge-type and an id in
+// rblx-challenge-id on the same response that carries the join status.
+struct JoinHeaders {
+  std::string challenge_type;
+  std::string challenge_id;
+};
+
+size_t headerCb(char* buf, size_t size, size_t nmemb, void* ud) {
+  const size_t total = size * nmemb;
+  auto* jh = static_cast<JoinHeaders*>(ud);
+  if (!jh) return total;
+  std::string line(buf, total);
+  const size_t colon = line.find(':');
+  if (colon != std::string::npos) {
+    std::string key = line.substr(0, colon);
+    std::string val = line.substr(colon + 1);
+    for (char& ch : key)
+      ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    const size_t a = val.find_first_not_of(" \t\r\n");
+    const size_t z = val.find_last_not_of(" \t\r\n");
+    val = (a == std::string::npos) ? std::string() : val.substr(a, z - a + 1);
+    if (key == "rblx-challenge-type")
+      jh->challenge_type = val;
+    else if (key == "rblx-challenge-id")
+      jh->challenge_id = val;
+  }
+  return total;
+}
+
+// Maps a failed join to one short, correct tag for the log line. Previously
+// every join failure looked identical ("HTTP ... status=... message=..."), so
+// the GUI could not tell a captcha from a dead cookie from a no-access account.
+// The tag is stable text the manager/console can grep on.
+std::string classifyJoinFail(long http, int jst, const std::string& ctype) {
+  std::string c = ctype;
+  for (char& ch : c)
+    ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+  if (!c.empty()) {
+    if (c.find("captcha") != std::string::npos ||
+        c.find("funcaptcha") != std::string::npos ||
+        c.find("arkose") != std::string::npos)
+      return "CAPTCHA";
+    if (c.find("face") != std::string::npos ||
+        c.find("idverif") != std::string::npos ||
+        c.find("identity") != std::string::npos ||
+        c.find("ageestimation") != std::string::npos ||
+        c.find("liveness") != std::string::npos)
+      return "FACELOCK";
+    if (c.find("twostep") != std::string::npos ||
+        c.find("two-step") != std::string::npos ||
+        c.find("authenticator") != std::string::npos)
+      return "2SV";
+    if (c.find("reauth") != std::string::npos ||
+        c.find("password") != std::string::npos)
+      return "REAUTH";
+    return "XACMINH(" + ctype + ")";
+  }
+  if (jst == 12) return "NO_ACCESS";
+  if (http == 401 || http == 403) return "COOKIE_CHET";
+  return std::string();
 }
 
 // The join request's declared client identity. The join service mints
@@ -81,7 +146,8 @@ void applyCurlTls(CURL* c) {
 
 bool httpPost(const std::string& url, const std::string& body,
               const std::string& cookie, const std::string& accept,
-              long& status, std::string& resp, std::string* err) {
+              long& status, std::string& resp, std::string* err,
+              JoinHeaders* jh = nullptr) {
   CURL* c = curl_easy_init();
   if (!c) {
     if (err) *err = "curl_easy_init failed";
@@ -100,6 +166,10 @@ bool httpPost(const std::string& url, const std::string& body,
   curl_easy_setopt(c, CURLOPT_HTTPHEADER, hdrs);
   curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, writeCb);
   curl_easy_setopt(c, CURLOPT_WRITEDATA, &resp);
+  if (jh) {
+    curl_easy_setopt(c, CURLOPT_HEADERFUNCTION, headerCb);
+    curl_easy_setopt(c, CURLOPT_HEADERDATA, jh);
+  }
   curl_easy_setopt(c, CURLOPT_TIMEOUT, 20L);
   curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
   applyCurlTls(c);
@@ -246,10 +316,12 @@ bool joinGame(long long place, const std::string& cookie_raw, const std::string&
     priv["browserTrackerId"] = 0;
     priv["joinAttemptOrigin"] = "PrivateServerLink";
     nlohmann::json r;
+    JoinHeaders jh;
     for (int poll = 0; poll < 8; ++poll) {
       resp.clear();
+      jh = JoinHeaders{};
       if (!httpPost("https://gamejoin.roblox.com/v1/join-private-game",
-                    priv.dump(), cookie, "", st, resp, err))
+                    priv.dump(), cookie, "", st, resp, err, &jh))
         return false;
       r = nlohmann::json::parse(resp, nullptr, false);
       if (r.is_discarded()) {
@@ -271,8 +343,16 @@ bool joinGame(long long place, const std::string& cookie_raw, const std::string&
     if (err) {
       std::string st_s = r.contains("status") ? r["status"].dump() : "?";
       std::string msg = r.contains("message") ? r["message"].dump() : "?";
-      *err = "join-private-game HTTP " + std::to_string(st) + " (status=" +
-             st_s + " message=" + msg + ")";
+      const int jst = (r.contains("status") && r["status"].is_number_integer())
+                          ? r["status"].get<int>()
+                          : -1;
+      std::string klass = classifyJoinFail(st, jst, jh.challenge_type);
+      *err = (klass.empty() ? std::string() : ("[" + klass + "] ")) +
+             "join-private-game HTTP " + std::to_string(st) + " (status=" +
+             st_s + " message=" + msg + ")" +
+             (jh.challenge_type.empty()
+                  ? std::string()
+                  : (" challenge-type=" + jh.challenge_type));
     }
     return false;
   }
@@ -305,10 +385,12 @@ bool joinGame(long long place, const std::string& cookie_raw, const std::string&
     resp.clear();
   }
   nlohmann::json reply;
+  JoinHeaders jh2;
   for (int poll = 0; poll < 8; ++poll) {
     resp.clear();
+    jh2 = JoinHeaders{};
     if (!httpPost("https://gamejoin.roblox.com/v1/join-game", payload, cookie, "",
-                  st, resp, err))
+                  st, resp, err, &jh2))
       return false;
     reply = nlohmann::json::parse(resp, nullptr, false);
     if (reply.is_discarded()) {
@@ -357,8 +439,16 @@ bool joinGame(long long place, const std::string& cookie_raw, const std::string&
     // people looking at the protocol instead of at their cookie.
     std::string st_s = reply.contains("status") ? reply["status"].dump() : "?";
     std::string msg = reply.contains("message") ? reply["message"].dump() : "?";
-    *err = "join-game HTTP " + std::to_string(st) + " (status=" + st_s +
-           " message=" + msg + ")";
+    const int jst = (reply.contains("status") && reply["status"].is_number_integer())
+                        ? reply["status"].get<int>()
+                        : -1;
+    std::string klass = classifyJoinFail(st, jst, jh2.challenge_type);
+    *err = (klass.empty() ? std::string() : ("[" + klass + "] ")) +
+           "join-game HTTP " + std::to_string(st) + " (status=" + st_s +
+           " message=" + msg + ")" +
+           (jh2.challenge_type.empty()
+                ? std::string()
+                : (" challenge-type=" + jh2.challenge_type));
     if (st == 401 || st == 403)
       *err += " — the cookie was rejected; sign in again and update the file";
     else if (!reply.contains("status"))

@@ -43,6 +43,16 @@
 #include <utility>
 #include <variant>
 #include <vector>
+#include <unordered_set>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace rbxmsg {
 std::vector<uint8_t> buildA1Camera(uint32_t clock, uint32_t ref);
@@ -53,6 +63,28 @@ namespace rbxclient {
 namespace {
 
 constexpr size_t kMaxReplFrame = 16u << 20;
+
+void trimWorkingSet() {
+#ifdef _WIN32
+    SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1),
+                             static_cast<SIZE_T>(-1));
+#endif
+}
+
+bool isHeadlessVisualLeaf(const std::string& cls) {
+    static const std::unordered_set<std::string> kVisualLeaves = {
+        "Decal", "Texture", "SurfaceAppearance",
+        "ParticleEmitter", "Trail", "Beam", "Fire", "Smoke", "Sparkles", "Explosion",
+        "PointLight", "SpotLight", "SurfaceLight",
+        "Sound", "SoundGroup",
+        "Atmosphere", "Clouds", "Sky",
+        "BloomEffect", "BlurEffect", "ColorCorrectionEffect",
+        "DepthOfFieldEffect", "SunRaysEffect",
+        "SpecialMesh", "CharacterMesh", "Shirt", "Pants", "ShirtGraphic",
+        "Highlight", "SelectionBox",
+    };
+    return kVisualLeaves.find(cls) != kVisualLeaves.end();
+}
 
 // Collapse an A1 body error to a stable key: drop the byte offset so the same
 // grammar gap counts as one entry across a whole session.
@@ -94,7 +126,8 @@ static bool has_replicated_identity(const rbx::Instance* inst);
 static const rbx::Instance* find_local_player_in(const rbx::Instance* node,
                                                  long long uid,
                                                  const std::string& name,
-                                                 bool by_name);
+                                                 bool by_name,
+                                                 bool require_replicated = false);
 
 struct LiveRuntime::Impl {
     std::string job;
@@ -153,6 +186,7 @@ struct LiveRuntime::Impl {
     double last_pv_log_x = 1e9, last_pv_log_y = 1e9, last_pv_log_z = 1e9;
     LiveRuntime* owner = nullptr;
     uint32_t last_remote_player_ref = 0;
+    uint64_t last_remote_player_lo = 0;
     bool a1_viewport_sent = false;
 
     uint32_t nextA1Tick() {
@@ -272,7 +306,8 @@ struct LiveRuntime::Impl {
         if (!rep || !rep->root) return;
         const bool boost_on = rbx::wservice::boost_active();
         const bool sdk_prune = (sdk_bundle && !sdk_bundle->retain_all);
-        if (!boost_on && !sdk_prune) {
+        const bool headless_visual_prune = !gui;
+        if (!boost_on && !sdk_prune && !headless_visual_prune) {
             rbx::wservice::note_world_nodes(rep->instances.size());
             return;
         }
@@ -282,15 +317,19 @@ struct LiveRuntime::Impl {
             rbx::Instance* cur = stack[i];
             if (!cur || cur->destroyed()) continue;
             if (cur != rep->root.get()) {
-                const std::string fp = fullPathOf(cur);
                 bool drop = false;
-                if (boost_on && rbx::wservice::should_drop_instance(
-                                    cur->class_name(), cur->name(), fp))
+                if (headless_visual_prune && isHeadlessVisualLeaf(cur->class_name()))
                     drop = true;
-                if (!drop && sdk_prune &&
-                    !rbx::sdk::should_retain(*sdk_bundle, cur->class_name(),
-                                             cur->name(), fp, local_user_name))
-                    drop = true;
+                if (!drop && (boost_on || sdk_prune)) {
+                    const std::string fp = fullPathOf(cur);
+                    if (boost_on && rbx::wservice::should_drop_instance(
+                                        cur->class_name(), cur->name(), fp))
+                        drop = true;
+                    if (!drop && sdk_prune &&
+                        !rbx::sdk::should_retain(*sdk_bundle, cur->class_name(),
+                                                 cur->name(), fp, local_user_name))
+                        drop = true;
+                }
                 if (drop) {
                     to_drop.push_back(cur);
                     continue; // don't walk dropped subtree
@@ -309,6 +348,11 @@ struct LiveRuntime::Impl {
         if (dropped > 0) {
             rbx::wservice::note_node_dropped(dropped);
             log("world filter: pruned " + std::to_string(dropped) + " node(s)");
+            if (env) {
+                if (lua_State* L = rbxch::engine::state(*env))
+                    lua_gc(L, LUA_GCCOLLECT, 0);
+            }
+            trimWorkingSet();
         }
         size_t alive = 0;
         for (const auto& inst : rep->instances)
@@ -329,6 +373,7 @@ struct LiveRuntime::Impl {
     std::chrono::steady_clock::time_point last_link_scan{};
     int reqchar_sent = 0;
     double reqchar_accum = 0.0;
+    double mem_gc_accum = 0.0;
     bool reqchar_timer_started = false;
     std::chrono::steady_clock::time_point reqchar_timer_at{};
     int source_triples = 0;
@@ -1611,9 +1656,13 @@ struct LiveRuntime::Impl {
         registerModulesFromSharedStrings();
         if (owner) {
             const uint32_t lpref = owner->local_player_ref();
+            const uint64_t lplo = owner->local_player_lo();
             if (lpref) {
                 last_remote_player_ref = lpref;
-                rbx::set_remote_local_player(lpref);
+                last_remote_player_lo = lplo;
+                rbx::set_remote_local_player(lpref, lplo);
+                log("remote local_player set: lo=" + std::to_string(lplo) +
+                    " ref=" + std::to_string(lpref));
             }
         }
         if (lua_State* L = rbxch::engine::state(*env)) {
@@ -2723,9 +2772,14 @@ struct LiveRuntime::Impl {
             }
             if (owner) {
                 const uint32_t lpref = owner->local_player_ref();
-                if (lpref && lpref != last_remote_player_ref) {
+                const uint64_t lplo = owner->local_player_lo();
+                if (lpref && (lpref != last_remote_player_ref ||
+                              lplo != last_remote_player_lo)) {
                     last_remote_player_ref = lpref;
-                    rbx::set_remote_local_player(lpref);
+                    last_remote_player_lo = lplo;
+                    rbx::set_remote_local_player(lpref, lplo);
+                    log("remote local_player set: lo=" + std::to_string(lplo) +
+                        " ref=" + std::to_string(lpref));
                 }
             }
             if (sdk_bundle && !sdk_started) {
@@ -2747,6 +2801,13 @@ struct LiveRuntime::Impl {
             const int pushed_ran = rbx::exec::pump_pending(L);
             if (pushed_ran > 0) scripts_run += pushed_ran;
             rbx::pump_remote_invokes(L, rbx::scheduler(L)->now);
+            mem_gc_accum += dt;
+            if (mem_gc_accum >= 20.0) {
+                mem_gc_accum = 0.0;
+                pruneTreeIfFiltered();
+                lua_gc(L, LUA_GCCOLLECT, 0);
+                trimWorkingSet();
+            }
         }
         rbxch::engine::step(*env, dt);
     }
@@ -3360,12 +3421,13 @@ void LiveRuntime::clear_local_move_direction() {
 static const rbx::Instance* find_local_player_in(const rbx::Instance* node,
                                                  long long uid,
                                                  const std::string& name,
-                                                 bool by_name) {
+                                                 bool by_name,
+                                                 bool require_replicated) {
     if (!node) return nullptr;
     for (const auto& child : node->children()) {
         const rbx::Instance* c = child.get();
         if (!c) continue;
-        if (c->is_a("Player")) {
+        if (c->is_a("Player") && (!require_replicated || c->network_id() != 0)) {
             if (uid != 0) {
                 rbx::Variant id;
                 if (c->get_prop("UserId", id)) {
@@ -3376,25 +3438,55 @@ static const rbx::Instance* find_local_player_in(const rbx::Instance* node,
             if (by_name && !name.empty() && c->name() == name) return c;
         }
         if (const rbx::Instance* found =
-                find_local_player_in(c, uid, name, by_name))
+                find_local_player_in(c, uid, name, by_name, require_replicated))
             return found;
     }
     return nullptr;
 }
 
-// The local Player instance, or null. LocalPlayer is a client-side property
-// that nothing sets in a headless client, so fall back to the UserId the
-// join script installed; that is the Player the RCC tracks for this session.
+// The local Player instance, or null. Always prefer a server-replicated Player
+// (network_id() != 0) over a client-created placeholder so RemoteFunction:InvokeServer
+// never gets stuck sending a null player ref (0x00) when a twin Player arrives later.
 static const rbx::Instance* localPlayerInstance(const rbx::Instance* rt) {
     if (!rt) return nullptr;
     const rbx::Instance* players = rt->find_first_child_of_class("Players");
     if (!players) return nullptr;
+    const rbx::Instance* fallback = nullptr;
     rbx::Variant lp;
     if (players->get_prop("LocalPlayer", lp)) {
-        if (const auto* p = std::get_if<rbx::Instance*>(&lp); p && *p)
-            return *p;
+        if (const auto* p = std::get_if<rbx::Instance*>(&lp); p && *p) {
+            if ((*p)->network_id() != 0)
+                return *p;
+            fallback = *p;
+        }
     }
     const long long uid = rbx::local_user_id();
+    const std::string uname = rbx::local_user_name();
+    // Pass 1: replicated Player under Players (UserId or Name)
+    for (const auto& child : players->children()) {
+        const rbx::Instance* c = child.get();
+        if (!c || !c->is_a("Player") || c->network_id() == 0) continue;
+        if (uid != 0) {
+            rbx::Variant id;
+            if (c->get_prop("UserId", id)) {
+                const auto* v = std::get_if<int64_t>(&id);
+                if (v && *v == uid) return c;
+            }
+        }
+        if (!uname.empty() && c->name() == uname) return c;
+    }
+    // Pass 2: replicated Player anywhere in DataModel
+    if (uid != 0) {
+        if (const rbx::Instance* c =
+                find_local_player_in(rt, uid, std::string(), false, true))
+            return c;
+    }
+    if (!uname.empty()) {
+        if (const rbx::Instance* c =
+                find_local_player_in(rt, uid, uname, true, true))
+            return c;
+    }
+    if (fallback) return fallback;
     if (uid == 0) return nullptr;
     for (const auto& child : players->children()) {
         const rbx::Instance* c = child.get();
@@ -3405,21 +3497,59 @@ static const rbx::Instance* localPlayerInstance(const rbx::Instance* rt) {
         if (v && *v == uid) return c;
     }
     if (const rbx::Instance* c =
-            find_local_player_in(rt, uid, std::string(), false))
+            find_local_player_in(rt, uid, std::string(), false, false))
         return c;
-    return find_local_player_in(rt, uid, rbx::local_user_name(), true);
+    return find_local_player_in(rt, uid, uname, true, false);
 }
 
 uint32_t LiveRuntime::local_player_ref() const {
     if (!impl_->rep) return 0;
     const rbx::Instance* me = localPlayerInstance(root());
-    if (!me) return 0;
+    if (me && me->network_id() != 0)
+        return me->network_id();
+    if (me) {
+        for (const auto& kv : impl_->rep->by_id) {
+            if (kv.second < 0) continue;
+            if (impl_->rep->instances[size_t(kv.second)].get() == me)
+                return kv.first;
+        }
+    }
+    // Last-resort scan of replicated instances by UserId / Name
+    const long long uid = rbx::local_user_id();
+    const std::string uname = rbx::local_user_name();
     for (const auto& kv : impl_->rep->by_id) {
-        if (kv.second < 0) continue;
-        if (impl_->rep->instances[size_t(kv.second)].get() == me)
-            return kv.first;
+        if (kv.second < 0 || size_t(kv.second) >= impl_->rep->instances.size())
+            continue;
+        const rbx::Instance* c = impl_->rep->instances[size_t(kv.second)].get();
+        if (!c || !c->is_a("Player")) continue;
+        if (uid != 0) {
+            rbx::Variant id;
+            if (c->get_prop("UserId", id)) {
+                const auto* v = std::get_if<int64_t>(&id);
+                if (v && *v == uid) return kv.first;
+            }
+        }
+        if (!uname.empty() && c->name() == uname) return kv.first;
     }
     return 0;
+}
+
+uint64_t LiveRuntime::local_player_lo() const {
+    if (!impl_->rep) return 1;
+    const rbx::Instance* me = localPlayerInstance(root());
+    if (me && me->network_id() != 0 && me->network_lo() != 0)
+        return me->network_lo();
+    const uint32_t ref = local_player_ref();
+    if (ref) {
+        const auto it = impl_->rep->by_id.find(ref);
+        if (it != impl_->rep->by_id.end() && it->second >= 0 &&
+            size_t(it->second) < impl_->rep->instances.size()) {
+            const rbx::Instance* c = impl_->rep->instances[size_t(it->second)].get();
+            if (c && c->network_lo() != 0)
+                return c->network_lo();
+        }
+    }
+    return 1;
 }
 
 std::uint64_t LiveRuntime::local_network_owner_id() const {
