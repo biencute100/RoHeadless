@@ -39,7 +39,7 @@ void set_remote_event_ids(uint16_t remote_event_id,
 
 // Configure the local Player's replication ref (carried as arg 2 of
 // RemoteFunction:InvokeServer / RemoteOnInvokeServer).
-void set_remote_local_player(uint32_t ref, uint32_t lo = 1);
+void set_remote_local_player(uint32_t ref, uint64_t lo = 1);
 
 // Attach FireServer to RemoteEvent/UnreliableRemoteEvent and InvokeServer to
 // RemoteFunction. Called by register_instance_methods().
