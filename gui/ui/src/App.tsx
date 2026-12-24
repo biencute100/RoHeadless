@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   LayoutDashboard,
   Users,
@@ -80,12 +80,26 @@ export function App() {
   const [editingGroup, setEditingGroup] = useState<Partial<GroupItem> | null>(null);
   const [lastSavedScriptId, setLastSavedScriptId] = useState('');
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
+  const clearedAtRef = useRef<Record<string, number>>({});
 
   const isLight = snap.settings.skin === 'hatchery';
 
   useEffect(() => {
     document.documentElement.dataset.skin = isLight ? 'hatchery' : 'night';
   }, [isLight]);
+
+  // Automatically clear stale flags on accounts that are already healthy in-game
+  useEffect(() => {
+    const now = Date.now();
+    for (const acc of snap.accounts) {
+      if (!acc.flag) continue;
+      if (snap.live[acc.id]?.state !== 'in-game') continue;
+      const prev = clearedAtRef.current[acc.id] ?? 0;
+      if (now - prev < 15000) continue;
+      clearedAtRef.current[acc.id] = now;
+      postHost({ type: 'updateAccount', id: acc.id, clearFlag: true });
+    }
+  }, [snap.accounts, snap.live]);
 
   useEffect(() => {
     const off = onHostMessage((msg) => {
@@ -148,7 +162,7 @@ export function App() {
     if (st === 'in-game') inGameCount++;
     else if (st === 'starting' || st === 'joining' || st === 'handshaking' || st === 'loading' || st === 'rejoining')
       busyCount++;
-    if (hasFlag || st === 'error' || st === 'disconnected') issueCount++;
+    if (st !== 'in-game' && (hasFlag || st === 'error' || st === 'disconnected')) issueCount++;
   }
 
   const ramPct = snap.vitals.ramTotalGb > 0 ? Math.min(100, (snap.vitals.ramUsedGb / snap.vitals.ramTotalGb) * 100) : 0;

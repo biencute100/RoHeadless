@@ -65,7 +65,12 @@ export function AccountsPage({ accounts, groups, scripts, proxies, live, streamM
     setTimeout(() => setImporting(false), 1000);
   };
 
-  const flaggedAccounts = accounts.filter((a) => Boolean(a.flag || live[a.id]?.flag));
+  const issueAccounts = accounts.filter((a) => {
+    const st = live[a.id]?.state ?? 'stopped';
+    if (st === 'in-game') return false;
+    return Boolean(a.flag || live[a.id]?.flag) || st === 'error' || st === 'disconnected';
+  });
+  const flaggedAccounts = accounts.filter((a) => (live[a.id]?.state ?? 'stopped') !== 'in-game' && Boolean(a.flag || live[a.id]?.flag));
 
   const clearAllFlags = () => {
     for (const acc of flaggedAccounts) {
@@ -76,8 +81,9 @@ export function AccountsPage({ accounts, groups, scripts, proxies, live, streamM
   const q = query.trim().toLowerCase();
   const filtered = accounts.filter((acc) => {
     if (filterGroup !== '__all__' && acc.groupId !== filterGroup) return false;
-    const fl = acc.flag || live[acc.id]?.flag;
-    if (onlyFlagged && !fl) return false;
+    const st = live[acc.id]?.state ?? 'stopped';
+    const isIssue = st !== 'in-game' && (Boolean(acc.flag || live[acc.id]?.flag) || st === 'error' || st === 'disconnected');
+    if (onlyFlagged && !isIssue) return false;
     if (q) {
       const hay = `${acc.username} ${acc.displayName} ${acc.userId} ${acc.flag} ${acc.flagDetail}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -187,7 +193,7 @@ export function AccountsPage({ accounts, groups, scripts, proxies, live, streamM
             class={`mini-chip ${onlyFlagged ? 'is-on' : ''}`}
             onClick={() => setOnlyFlagged((v) => !v)}
           >
-            <Flag size={12} /> {t.filterIssue} ({flaggedAccounts.length})
+            <Flag size={12} /> {t.filterIssue} ({issueAccounts.length})
           </button>
         </div>
 
@@ -218,7 +224,7 @@ export function AccountsPage({ accounts, groups, scripts, proxies, live, streamM
               {filtered.map((acc) => {
                 const st = live[acc.id]?.state ?? 'stopped';
                 const stMeta = accStateLabel(st, t);
-                const flag = acc.flag || live[acc.id]?.flag;
+                const flag = st === 'in-game' ? '' : (acc.flag || live[acc.id]?.flag);
                 const display = acc.displayName || acc.username;
                 const showHandle = acc.displayName && acc.displayName.toLowerCase() !== acc.username.toLowerCase();
                 const isExpanded = expandedId === acc.id;

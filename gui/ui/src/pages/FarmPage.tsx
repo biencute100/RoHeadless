@@ -153,11 +153,11 @@ export function FarmPage({
   for (const a of accounts) {
     const st = live[a.id]?.state ?? 'stopped';
     const hasFlag = Boolean(a.flag || live[a.id]?.flag);
-    if (hasFlag) flaggedAccounts.push(a);
+    if (hasFlag && st !== 'in-game') flaggedAccounts.push(a);
     if (st === 'in-game') inGameCount++;
     else if (isBusyState(st)) busyCount++;
     else if (st === 'stopped') stoppedCount++;
-    if (hasFlag || st === 'error' || st === 'disconnected') issueCount++;
+    if (st !== 'in-game' && (hasFlag || st === 'error' || st === 'disconnected')) issueCount++;
   }
 
   const anyRunning = inGameCount + busyCount > 0;
@@ -166,7 +166,7 @@ export function FarmPage({
 
   const matchesAccount = (acc: AccountItem): boolean => {
     const st = live[acc.id] ?? emptyLive(acc.id);
-    const hasFlag = Boolean(acc.flag || st.flag);
+    const hasFlag = st.state !== 'in-game' && Boolean(acc.flag || st.flag);
     if (statusFilter === 'in-game' && st.state !== 'in-game') return false;
     if (statusFilter === 'busy' && !isBusyState(st.state)) return false;
     if (statusFilter === 'stopped' && st.state !== 'stopped') return false;
@@ -500,7 +500,7 @@ export function FarmPage({
                     {members.map((acc) => {
                       const st = live[acc.id] ?? emptyLive(acc.id);
                       const meta = stateMeta(st.state, t);
-                      const flag = acc.flag || st.flag;
+                      const flag = st.state === 'in-game' ? '' : (acc.flag || st.flag);
                       const display = acc.displayName || acc.username;
                       const showHandle = acc.displayName && acc.displayName.toLowerCase() !== acc.username.toLowerCase();
                       const detail = cleanBotDetail(acc, st);
@@ -603,7 +603,7 @@ export function FarmPage({
                   {members.map((acc) => {
                     const st = live[acc.id] ?? emptyLive(acc.id);
                     const meta = stateMeta(st.state, t);
-                    const flag = acc.flag || st.flag;
+                    const flag = st.state === 'in-game' ? '' : (acc.flag || st.flag);
                     const display = acc.displayName || acc.username;
                     const showHandle = acc.displayName && acc.displayName.toLowerCase() !== acc.username.toLowerCase();
                     const detail = cleanBotDetail(acc, st);
