@@ -1,39 +1,34 @@
 import { useEffect, useState } from 'preact/hooks';
 import {
   LayoutDashboard,
-  BarChart3,
   Users,
   Code2,
   Globe,
-  Gauge,
-  History,
   Settings,
   Minus,
   Square,
   X,
   Eye,
   EyeOff,
-  Palette,
+  Sun,
+  Moon,
   Languages,
 } from 'lucide-preact';
 import { AppSettings, AppSnapshot, GroupItem, LogEntry, PageId } from './types';
 import { getDict } from './i18n';
 import { onHostMessage, postHost } from './bridge';
 import { FarmPage } from './pages/FarmPage';
-import { TrackStatsPage } from './pages/TrackStatsPage';
 import { AccountsPage } from './pages/AccountsPage';
 import { ScriptsPage } from './pages/ScriptsPage';
 import { AutomationPage } from './pages/AutomationPage';
-import { PerformancePage } from './pages/PerformancePage';
-import { HistoryPage } from './pages/HistoryPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { ConsoleDrawer } from './components/ConsoleDrawer';
 import { GroupModal } from './components/GroupModal';
 
 const defaultSettings: AppSettings = {
   language: 'vi',
-  skin: 'night',
-  layout: 'cards',
+  skin: 'hatchery',
+  layout: 'list',
   streamMode: false,
   antiAfk: true,
   antiAfkSecs: 240,
@@ -86,9 +81,11 @@ export function App() {
   const [lastSavedScriptId, setLastSavedScriptId] = useState('');
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
 
+  const isLight = snap.settings.skin === 'hatchery';
+
   useEffect(() => {
-    document.documentElement.dataset.skin = snap.settings.skin;
-  }, [snap.settings.skin]);
+    document.documentElement.dataset.skin = isLight ? 'hatchery' : 'night';
+  }, [isLight]);
 
   useEffect(() => {
     const off = onHostMessage((msg) => {
@@ -112,7 +109,7 @@ export function App() {
       } else if (msg.type === 'toast') {
         const id = Date.now() + Math.random();
         setToasts((prev) => [...prev.slice(-3), { id, kind: msg.kind ?? 'ok', message: msg.message ?? '' }]);
-        setTimeout(() => setToasts((prev) => prev.filter((x) => x.id !== id)), 3600);
+        setTimeout(() => setToasts((prev) => prev.filter((x) => x.id !== id)), 3400);
       }
     });
     postHost({ type: 'ready' });
@@ -138,11 +135,21 @@ export function App() {
     postHost({ type: 'subscribeConsole', accountId: '' });
   };
 
-  const cycleSkin = () => {
-    const order: AppSettings['skin'][] = ['night', 'hatchery', 'console'];
-    const idx = (order.indexOf(snap.settings.skin) + 1) % order.length;
-    updateSettings({ skin: order[idx] });
+  const toggleSkin = () => {
+    updateSettings({ skin: isLight ? 'night' : 'hatchery' });
   };
+
+  let inGameCount = 0;
+  let busyCount = 0;
+  let issueCount = 0;
+  for (const acc of snap.accounts) {
+    const st = snap.live[acc.id]?.state ?? 'stopped';
+    const hasFlag = Boolean(acc.flag || snap.live[acc.id]?.flag);
+    if (st === 'in-game') inGameCount++;
+    else if (st === 'starting' || st === 'joining' || st === 'handshaking' || st === 'loading' || st === 'rejoining')
+      busyCount++;
+    if (hasFlag || st === 'error' || st === 'disconnected') issueCount++;
+  }
 
   const ramPct = snap.vitals.ramTotalGb > 0 ? Math.min(100, (snap.vitals.ramUsedGb / snap.vitals.ramTotalGb) * 100) : 0;
   const cpuPct = Math.min(100, snap.vitals.cpuPercent);
@@ -158,9 +165,23 @@ export function App() {
           }}
           onDblClick={() => postHost({ type: 'windowAction', action: 'maximize' })}
         >
-          <span class="brand-dot" />
+          <span class="brand-mark">R</span>
           <span class="brand-title">RoFarm</span>
-          <span class="brand-badge">v{snap.version} · Headless C++</span>
+          <div class="top-status-pill">
+            <span class={`dot ${inGameCount > 0 ? 'dot-good' : busyCount > 0 ? 'dot-busy' : 'dot-idle'}`} />
+            <span>
+              <strong>{inGameCount}</strong>/{snap.accounts.length}{' '}
+              {snap.settings.language === 'vi' ? 'trong game' : 'in-game'}
+            </span>
+            {issueCount > 0 && (
+              <>
+                <span style={{ opacity: 0.35 }}>·</span>
+                <span style={{ color: 'var(--bad)' }}>
+                  {issueCount} {snap.settings.language === 'vi' ? 'lỗi' : 'issues'}
+                </span>
+              </>
+            )}
+          </div>
         </div>
 
         <div class="topbar-right">
@@ -173,9 +194,9 @@ export function App() {
               {snap.settings.streamMode ? <EyeOff size={13} /> : <Eye size={13} />}
               {t.streamMode}
             </button>
-            <button class="mini-chip" onClick={cycleSkin} title={t.skin}>
-              <Palette size={13} />
-              {snap.settings.skin}
+            <button class="mini-chip" onClick={toggleSkin} title={t.skin}>
+              {isLight ? <Sun size={13} /> : <Moon size={13} />}
+              {isLight ? t.lightMode : t.darkMode}
             </button>
             <button
               class="mini-chip"
@@ -205,35 +226,29 @@ export function App() {
           <button class={`nav-item ${page === 'farm' ? 'is-active' : ''}`} onClick={() => setPage('farm')}>
             <LayoutDashboard size={16} />
             <span>{t.navFarm}</span>
-            <span class="nav-count">{snap.vitals.runningAlts}/{snap.accounts.length}</span>
+            <span class="nav-count">{inGameCount}/{snap.accounts.length}</span>
           </button>
-          <button class={`nav-item ${page === 'stats' ? 'is-active' : ''}`} onClick={() => setPage('stats')}>
-            <BarChart3 size={16} />
-            <span>{t.navStats}</span>
-          </button>
+
           <button class={`nav-item ${page === 'accounts' ? 'is-active' : ''}`} onClick={() => setPage('accounts')}>
             <Users size={16} />
             <span>{t.navAccounts}</span>
-            <span class="nav-count">{snap.accounts.length}</span>
+            <span class={`nav-count ${issueCount > 0 ? 'nav-badge-err' : ''}`}>
+              {issueCount > 0 ? `${issueCount}!` : snap.accounts.length}
+            </span>
           </button>
+
           <button class={`nav-item ${page === 'scripts' ? 'is-active' : ''}`} onClick={() => setPage('scripts')}>
             <Code2 size={16} />
             <span>{t.navScripts}</span>
             <span class="nav-count">{snap.scripts.length}</span>
           </button>
+
           <button class={`nav-item ${page === 'automation' ? 'is-active' : ''}`} onClick={() => setPage('automation')}>
             <Globe size={16} />
             <span>{t.navAutomation}</span>
-            {snap.apiRunning && <span class="nav-count">API</span>}
+            {snap.apiRunning && <span class="nav-count">ON</span>}
           </button>
-          <button class={`nav-item ${page === 'performance' ? 'is-active' : ''}`} onClick={() => setPage('performance')}>
-            <Gauge size={16} />
-            <span>{t.navPerformance}</span>
-          </button>
-          <button class={`nav-item ${page === 'history' ? 'is-active' : ''}`} onClick={() => setPage('history')}>
-            <History size={16} />
-            <span>{t.navHistory}</span>
-          </button>
+
           <button class={`nav-item ${page === 'settings' ? 'is-active' : ''}`} onClick={() => setPage('settings')}>
             <Settings size={16} />
             <span>{t.navSettings}</span>
@@ -247,32 +262,40 @@ export function App() {
               <strong>{cpuPct.toFixed(0)}%</strong>
             </div>
             <div class="bar-track">
-              <div class={`bar-fill ${cpuPct > 85 ? 'is-bad' : cpuPct > 65 ? 'is-warn' : 'is-good'}`} style={{ width: `${cpuPct}%` }} />
+              <div
+                class={`bar-fill ${cpuPct > 85 ? 'is-bad' : cpuPct > 65 ? 'is-warn' : 'is-good'}`}
+                style={{ width: `${cpuPct}%` }}
+              />
             </div>
           </div>
 
           <div class="vital-row">
             <div class="vital-top">
               <span>{t.pcRam}</span>
-              <strong>{snap.vitals.ramUsedGb.toFixed(1)}/{snap.vitals.ramTotalGb.toFixed(0)}G</strong>
+              <strong>
+                {snap.vitals.ramUsedGb.toFixed(1)}/{snap.vitals.ramTotalGb.toFixed(0)}G
+              </strong>
             </div>
             <div class="bar-track">
-              <div class={`bar-fill ${ramPct > 85 ? 'is-bad' : ramPct > 70 ? 'is-warn' : ''}`} style={{ width: `${ramPct}%` }} />
+              <div
+                class={`bar-fill ${ramPct > 85 ? 'is-bad' : ramPct > 70 ? 'is-warn' : ''}`}
+                style={{ width: `${ramPct}%` }}
+              />
             </div>
           </div>
 
           <div class="vital-top">
             <span>{t.altsRam}</span>
-            <strong>{snap.vitals.altsRamMb.toFixed(0)} MB</strong>
-          </div>
-          <div class="vital-top">
-            <span>{t.capacity}</span>
-            <strong style={{ color: 'var(--good)' }}>{t.moreAlts(snap.vitals.estimatedMoreAlts)}</strong>
+            <strong>
+              {snap.vitals.altsRamMb >= 1024
+                ? `${(snap.vitals.altsRamMb / 1024).toFixed(1)} GB`
+                : `${snap.vitals.altsRamMb.toFixed(0)} MB`}
+            </strong>
           </div>
 
           <div class="core-pill">
             <span class={`dot ${snap.coreFound ? 'dot-good' : 'dot-bad'}`} />
-            <span>{snap.coreFound ? t.coreReady : 'Core missing'}</span>
+            <span>{snap.coreFound ? t.coreReady : t.coreMissingShort}</span>
           </div>
         </div>
       </aside>
@@ -292,15 +315,6 @@ export function App() {
             onGoToPage={(p) => setPage(p)}
           />
         )}
-        {page === 'stats' && (
-          <TrackStatsPage
-            accounts={snap.accounts}
-            groups={snap.groups}
-            live={snap.live}
-            streamMode={snap.settings.streamMode}
-            t={t}
-          />
-        )}
         {page === 'accounts' && (
           <AccountsPage
             accounts={snap.accounts}
@@ -318,6 +332,7 @@ export function App() {
             accounts={snap.accounts}
             groups={snap.groups}
             live={snap.live}
+            streamMode={snap.settings.streamMode}
             t={t}
             lastSavedId={lastSavedScriptId}
           />
@@ -333,15 +348,10 @@ export function App() {
             onUpdateSettings={updateSettings}
           />
         )}
-        {page === 'performance' && (
-          <PerformancePage settings={snap.settings} t={t} onUpdate={updateSettings} />
-        )}
-        {page === 'history' && (
-          <HistoryPage history={snap.history} streamMode={snap.settings.streamMode} t={t} />
-        )}
         {page === 'settings' && (
           <SettingsPage
             settings={snap.settings}
+            history={snap.history}
             coreFound={snap.coreFound}
             corePath={snap.corePath}
             dataDir={snap.dataDir}

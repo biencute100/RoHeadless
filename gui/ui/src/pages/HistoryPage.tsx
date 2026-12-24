@@ -39,50 +39,40 @@ export function HistoryPage({ history, streamMode, t }: Props) {
   const totalErrors = history.filter((h) => h.kind === 'error' || h.kind === 'disconnect').length;
 
   return (
-    <div class="page">
-      <div class="page-head">
-        <div>
-          <h1>{t.histTitle}</h1>
-          <p class="page-sub">{t.histSub}</p>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      <div class="toolbar">
+        <div class="segmented">
+          {['all', 'in-game', 'rejoin', 'disconnect', 'script', 'error'].map((k) => (
+            <button key={k} class={filter === k ? 'is-on' : ''} onClick={() => setFilter(k)}>
+              {k === 'all' ? t.filterAll : k}
+            </button>
+          ))}
         </div>
-        <div class="actions-row">
-          <div class="segmented">
-            {['all', 'in-game', 'rejoin', 'disconnect', 'script', 'replace', 'finish', 'error'].map((k) => (
-              <button key={k} class={filter === k ? 'is-on' : ''} onClick={() => setFilter(k)}>
-                {k}
-              </button>
-            ))}
-          </div>
-          <button class="btn btn-sm btn-danger" disabled={history.length === 0} onClick={() => postHost({ type: 'clearHistory' })}>
-            <Trash2 size={13} /> {t.clearHistory}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <span class="mono" style={{ fontSize: '12px', color: 'var(--ink-3)' }}>
+            Vào game: <strong style={{ color: 'var(--good)' }}>{totalJoins}</strong> · Rejoin:{' '}
+            <strong style={{ color: 'var(--warn)' }}>{totalRejoins}</strong> · Lỗi:{' '}
+            <strong style={{ color: 'var(--bad)' }}>{totalErrors}</strong>
+          </span>
+          <button
+            class="btn btn-xs btn-danger"
+            disabled={history.length === 0}
+            onClick={() => postHost({ type: 'clearHistory' })}
+          >
+            <Trash2 size={12} /> {t.clearHistory}
           </button>
-        </div>
-      </div>
-
-      <div class="form-grid">
-        <div class="panel" style={{ padding: '12px 16px', gap: '2px' }}>
-          <span style={{ fontSize: '12px', color: 'var(--ink-3)' }}>Sessions Entered</span>
-          <strong style={{ fontSize: '22px', fontFamily: 'var(--font-mono)', color: 'var(--good)' }}>{totalJoins}</strong>
-        </div>
-        <div class="panel" style={{ padding: '12px 16px', gap: '2px' }}>
-          <span style={{ fontSize: '12px', color: 'var(--ink-3)' }}>Auto-Rejoins</span>
-          <strong style={{ fontSize: '22px', fontFamily: 'var(--font-mono)', color: 'var(--warn)' }}>{totalRejoins}</strong>
-        </div>
-        <div class="panel" style={{ padding: '12px 16px', gap: '2px' }}>
-          <span style={{ fontSize: '12px', color: 'var(--ink-3)' }}>Drops / Errors</span>
-          <strong style={{ fontSize: '22px', fontFamily: 'var(--font-mono)', color: 'var(--bad)' }}>{totalErrors}</strong>
         </div>
       </div>
 
       {rows.length === 0 ? (
         <div class="panel" style={{ color: 'var(--ink-3)', textAlign: 'center', padding: '28px' }}>
-          No events recorded yet.
+          Chưa có lịch sử hoạt động.
         </div>
       ) : (
         <div class="hist-list">
           {rows.map((h) => (
             <div class="hist-row" key={h.id}>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11.5px', color: 'var(--ink-3)' }}>
+              <span class="mono" style={{ fontSize: '11.5px', color: 'var(--ink-3)' }}>
                 {new Date(h.timestampUtc).toLocaleString()}
               </span>
               <span class={`tag ${kindBadge(h.kind)}`} style={{ justifySelf: 'start' }}>
@@ -92,7 +82,7 @@ export function HistoryPage({ history, streamMode, t }: Props) {
                 {h.accountName}
               </strong>
               <span>{h.message}</span>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11.5px', color: 'var(--ink-3)', textAlign: 'right' }}>
+              <span class="mono" style={{ fontSize: '11.5px', color: 'var(--ink-3)', textAlign: 'right' }}>
                 {h.detail}
               </span>
             </div>

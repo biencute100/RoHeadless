@@ -228,10 +228,7 @@ export interface AppSnapshot {
 
 export type PageId =
   | 'farm'
-  | 'stats'
   | 'accounts'
   | 'scripts'
   | 'automation'
-  | 'performance'
-  | 'history'
   | 'settings';

@@ -7,21 +7,14 @@ interface Props {
   onUpdate: (patch: Partial<AppSettings>) => void;
 }
 
-export function PerformancePage({ settings, t, onUpdate }: Props) {
+export function PerformancePage({ settings, onUpdate }: Props) {
   return (
-    <div class="page">
-      <div class="page-head">
-        <div>
-          <h1>{t.perfTitle}</h1>
-          <p class="page-sub">{t.perfSub}</p>
-        </div>
-      </div>
-
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
       <div class="panel">
         <div class="set-row">
           <div class="set-info">
-            <strong>Built-in Core Anti-AFK</strong>
-            <span>Emits subtle movement/input pulses inside the C++ RakNet client to prevent 20-minute idle kicks.</span>
+            <strong>Anti-AFK tích hợp trong Core</strong>
+            <span>Tự gửi tín hiệu chống kick 20 phút khi treo máy.</span>
           </div>
           <button
             class="toggle"
@@ -33,13 +26,13 @@ export function PerformancePage({ settings, t, onUpdate }: Props) {
 
         <div class="set-row">
           <div class="set-info">
-            <strong>Anti-AFK Interval (seconds)</strong>
-            <span>Recommended: 180–300 seconds. Minimum 30s.</span>
+            <strong>Chu kỳ Anti-AFK (giây)</strong>
+            <span>Khuyên dùng: 180–300 giây.</span>
           </div>
           <input
             type="number"
-            class="input"
-            style={{ width: '110px' }}
+            class="input mono"
+            style={{ width: '100px' }}
             min={30}
             max={1100}
             value={settings.antiAfkSecs}
@@ -49,8 +42,8 @@ export function PerformancePage({ settings, t, onUpdate }: Props) {
 
         <div class="set-row">
           <div class="set-info">
-            <strong>Automatic Overnight Rejoin</strong>
-            <span>Automatically reconnects with exponential backoff after 0x15 disconnects or network drops.</span>
+            <strong>Tự động vào lại (Auto-Rejoin)</strong>
+            <span>Tự kết nối lại khi rớt mạng hoặc mất kết nối server.</span>
           </div>
           <button
             class="toggle"
@@ -62,13 +55,13 @@ export function PerformancePage({ settings, t, onUpdate }: Props) {
 
         <div class="set-row">
           <div class="set-info">
-            <strong>Max Rejoin Attempts (0 = Unlimited)</strong>
-            <span>Keep at 0 for uninterrupted overnight farming.</span>
+            <strong>Số lần thử vào lại tối đa (0 = vô hạn)</strong>
+            <span>Để 0 nếu treo 24/7.</span>
           </div>
           <input
             type="number"
-            class="input"
-            style={{ width: '110px' }}
+            class="input mono"
+            style={{ width: '100px' }}
             min={0}
             max={999}
             value={settings.maxRejoins}
@@ -78,13 +71,13 @@ export function PerformancePage({ settings, t, onUpdate }: Props) {
 
         <div class="set-row">
           <div class="set-info">
-            <strong>Launch Stagger Delay (ms)</strong>
-            <span>Delay between starting accounts in a group to avoid Roblox join rate limits.</span>
+            <strong>Giãn cách mở bot (ms)</strong>
+            <span>Độ trễ giữa mỗi bot khi bấm Chạy tất cả để tránh rate-limit.</span>
           </div>
           <input
             type="number"
-            class="input"
-            style={{ width: '110px' }}
+            class="input mono"
+            style={{ width: '100px' }}
             min={300}
             max={15000}
             step={200}
@@ -95,17 +88,17 @@ export function PerformancePage({ settings, t, onUpdate }: Props) {
       </div>
 
       <div class="panel">
-        <strong style={{ fontSize: '14.5px' }}>Custom Engine Preset Defaults</strong>
+        <strong style={{ fontSize: '14px' }}>Cấu hình Engine tùy chỉnh (Custom Preset)</strong>
 
         <div class="set-row">
           <div class="set-info">
-            <strong>RakNet Loop Period (--pump-ms)</strong>
-            <span>Higher values (25–50ms) slash CPU usage dramatically for AFK farming. Default 25ms.</span>
+            <strong>Chu kỳ mạng RakNet (--pump-ms)</strong>
+            <span>25–50ms giúp giảm CPU rõ rệt khi treo nhiều acc.</span>
           </div>
           <input
             type="number"
-            class="input"
-            style={{ width: '110px' }}
+            class="input mono"
+            style={{ width: '100px' }}
             min={2}
             max={100}
             value={settings.pumpMs}
@@ -115,8 +108,8 @@ export function PerformancePage({ settings, t, onUpdate }: Props) {
 
         <div class="set-row">
           <div class="set-info">
-            <strong>Replicated Luau Scripts (--scripts)</strong>
-            <span>Run game LocalScripts & custom executor scripts in the embedded Luau VM.</span>
+            <strong>Chạy Luau Scripts (--scripts)</strong>
+            <span>Bật VM Luau để chạy script game và script tự động.</span>
           </div>
           <button
             class="toggle"
@@ -128,8 +121,8 @@ export function PerformancePage({ settings, t, onUpdate }: Props) {
 
         <div class="set-row">
           <div class="set-info">
-            <strong>Client GUI Tree (--gui)</strong>
-            <span>Keep OFF for lowest memory unless a script specifically reads PlayerGui elements.</span>
+            <strong>Cây GUI Client (--gui)</strong>
+            <span>Chỉ bật nếu script cần đọc PlayerGui.</span>
           </div>
           <button
             class="toggle"
@@ -141,8 +134,8 @@ export function PerformancePage({ settings, t, onUpdate }: Props) {
 
         <div class="set-row">
           <div class="set-info">
-            <strong>Jolt Physics Simulation (--physics)</strong>
-            <span>Keep OFF to minimize CPU per headless instance.</span>
+            <strong>Mô phỏng vật lý Jolt (--physics)</strong>
+            <span>Tắt để tiết kiệm CPU cho máy chủ.</span>
           </div>
           <button
             class="toggle"
@@ -154,8 +147,8 @@ export function PerformancePage({ settings, t, onUpdate }: Props) {
 
         <div class="set-row">
           <div class="set-info">
-            <strong>Auto Spawn Retry (--spawn-retry 3)</strong>
-            <span>Automatically retries join if the server doesn't spawn a Character within 30s.</span>
+            <strong>Tự thử lại khi chưa spawn (--spawn-retry)</strong>
+            <span>Tự join lại nếu quá 30s vẫn chưa tạo nhân vật.</span>
           </div>
           <button
             class="toggle"
