@@ -383,16 +383,16 @@ bool read_tagged_value(Cursor& c, uint8_t tag, bool prefix_mode,
         raw.insert(raw.end(), c.p - (c.off() - start), c.p);
         return true;
     }
-    case 56: { // compressed bulk blob (sub_340989C): [varint comp]
-               // [varint decomp][comp bytes]. The payload is carried raw
-               // (HeapProfilerService.OnNewData is the only schema user).
+    case 56: { // Luau buffer / compressed bulk blob (sub_340989C): [varint comp]
+               // [varint decomp][body bytes]. When comp == 0, the payload is
+               // uncompressed and has length `decomp`; otherwise `comp` bytes.
         uint64_t comp = 0, decomp = 0;
         if (!c.varint(&comp, err, "bulk comp len"))
             return false;
         if (!c.varint(&decomp, err, "bulk decomp len"))
             return false;
-        (void)decomp;
-        if (!c.take(size_t(comp), &b, err, "bulk bytes"))
+        const uint64_t body_len = (comp != 0) ? comp : decomp;
+        if (!c.take(size_t(body_len), &b, err, "bulk bytes"))
             return false;
         raw.insert(raw.end(), c.p - (c.off() - start), c.p);
         return true;

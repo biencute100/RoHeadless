@@ -18,6 +18,8 @@
 
 #include "lua.h"
 
+#include <zstd.h>
+
 #include <cmath>
 #include <cctype>
 #include <cstdio>
@@ -592,6 +594,63 @@ bool push_event_arg(lua_State* L, const EventArg& a, const JoinSchema& schema,
             p += n;
         }
         rbx::push_font(L, rbx::Font{family, int(weight), int(style)});
+        return true;
+    }
+    case 56: { // Luau buffer (compressed or raw): [varint comp][varint decomp][body bytes]
+        const uint64_t comp = read_varint(p, end, &ok);
+        const uint64_t decomp = read_varint(p, end, &ok);
+        if (!ok) {
+            lua_pushnil(L);
+            return false;
+        }
+        if (comp == 0) {
+            if (size_t(end - p) < decomp || decomp > 0x1000000u) {
+                lua_pushnil(L);
+                return false;
+            }
+            void* dst = lua_newbuffer(L, size_t(decomp));
+            if (decomp > 0)
+                std::memcpy(dst, p, size_t(decomp));
+            return true;
+        }
+        if (size_t(end - p) < comp) {
+            lua_pushnil(L);
+            return false;
+        }
+        // ZSTD frame magic: 0x28 0xB5 0x2F 0xFD
+        if (comp >= 4 && p[0] == 0x28 && p[1] == 0xB5 && p[2] == 0x2F &&
+            p[3] == 0xFD) {
+            uint64_t out_sz = decomp;
+            if (out_sz == 0) {
+                const unsigned long long fcs =
+                    ZSTD_getFrameContentSize(p, size_t(comp));
+                if (fcs == ZSTD_CONTENTSIZE_ERROR ||
+                    fcs == ZSTD_CONTENTSIZE_UNKNOWN) {
+                    lua_pushnil(L);
+                    return false;
+                }
+                out_sz = uint64_t(fcs);
+            }
+            if (out_sz == 0 || out_sz > 0x1000000u) {
+                lua_pushnil(L);
+                return false;
+            }
+            void* dst = lua_newbuffer(L, size_t(out_sz));
+            const size_t rc =
+                ZSTD_decompress(dst, size_t(out_sz), p, size_t(comp));
+            if (ZSTD_isError(rc)) {
+                lua_pop(L, 1);
+                lua_pushnil(L);
+                return false;
+            }
+            return true;
+        }
+        if (comp > 0x1000000u) {
+            lua_pushnil(L);
+            return false;
+        }
+        void* dst = lua_newbuffer(L, size_t(comp));
+        std::memcpy(dst, p, size_t(comp));
         return true;
     }
     case 61: { // Content: [varint form]; prefix mode form 1 carries a prefix byte

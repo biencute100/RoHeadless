@@ -343,8 +343,10 @@ bool joinGame(long long place, const std::string& cookie_raw, const std::string&
     if (err) {
       std::string st_s = r.contains("status") ? r["status"].dump() : "?";
       std::string msg = r.contains("message") ? r["message"].dump() : "?";
-      std::string klass =
-          classifyJoinFail(st, r.value("status", -1), jh.challenge_type);
+      const int jst = (r.contains("status") && r["status"].is_number_integer())
+                          ? r["status"].get<int>()
+                          : -1;
+      std::string klass = classifyJoinFail(st, jst, jh.challenge_type);
       *err = (klass.empty() ? std::string() : ("[" + klass + "] ")) +
              "join-private-game HTTP " + std::to_string(st) + " (status=" +
              st_s + " message=" + msg + ")" +
@@ -437,8 +439,10 @@ bool joinGame(long long place, const std::string& cookie_raw, const std::string&
     // people looking at the protocol instead of at their cookie.
     std::string st_s = reply.contains("status") ? reply["status"].dump() : "?";
     std::string msg = reply.contains("message") ? reply["message"].dump() : "?";
-    std::string klass =
-        classifyJoinFail(st, reply.value("status", -1), jh2.challenge_type);
+    const int jst = (reply.contains("status") && reply["status"].is_number_integer())
+                        ? reply["status"].get<int>()
+                        : -1;
+    std::string klass = classifyJoinFail(st, jst, jh2.challenge_type);
     *err = (klass.empty() ? std::string() : ("[" + klass + "] ")) +
            "join-game HTTP " + std::to_string(st) + " (status=" + st_s +
            " message=" + msg + ")" +
